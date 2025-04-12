@@ -945,7 +945,14 @@ jobs:
       - checkout
       - run:
           name: Check for error codes
-          command: scripts/error_codes.py --check
+          command: |
+            scripts/error_codes.py --check
+            # for PRs check that all removed error IDs were added to the inventory
+            if [[ -n "$CIRCLE_PULL_REQUEST" ]]; then
+              PR_TARGET_BRANCH="origin/develop"
+              export PR_TARGET_BRANCH
+              scripts/error_codes.py --check-removed
+            fi
       - matrix_notify_failure_unless_pr
 
   chk_pylint:
