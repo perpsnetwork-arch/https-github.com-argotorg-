@@ -1543,6 +1543,32 @@ BOOST_AUTO_TEST_CASE(peephole_mul_power_of_two_to_shl)
 	}
 }
 
+BOOST_AUTO_TEST_CASE(peephole_function_selector_guard)
+{
+	AssemblyItems items{
+		u256(4),
+		Instruction::CALLDATASIZE,
+		Instruction::LT,
+		Instruction::ISZERO,
+		AssemblyItem(PushTag, 1),
+		Instruction::JUMPI
+	};
+	AssemblyItems expectation{
+		Instruction::CALLDATASIZE,
+		u256(3),
+		Instruction::GT,
+		AssemblyItem(PushTag, 1),
+		Instruction::JUMPI
+	};
+
+	PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
+	BOOST_REQUIRE(peepOpt.optimise());
+	BOOST_CHECK_EQUAL_COLLECTIONS(
+		items.begin(), items.end(),
+		expectation.begin(), expectation.end()
+	);
+}
+
 BOOST_AUTO_TEST_CASE(jumpdest_removal)
 {
 	AssemblyItems items{

@@ -766,6 +766,41 @@ struct MulByPowerOfTwoToShl : SimplePeepholeOptimizerMethod<MulByPowerOfTwoToShl
 	}
 };
 
+struct FunctionSelectorGuard: SimplePeepholeOptimizerMethod<FunctionSelectorGuard>
+{
+	static bool applySimple(
+		AssemblyItem const& _pushFour,
+		AssemblyItem const& _calldatasize,
+		AssemblyItem const& _lt,
+		AssemblyItem const& _iszero,
+		AssemblyItem const& _pushTag,
+		AssemblyItem const& _jumpi,
+		std::back_insert_iterator<AssemblyItems> _out
+	)
+	{
+		if (
+			_pushFour.type() == Push &&
+			_pushFour.data() == u256(4) &&
+			_calldatasize == Instruction::CALLDATASIZE &&
+			_lt == Instruction::LT &&
+			_iszero == Instruction::ISZERO &&
+			_pushTag.type() == PushTag &&
+			_jumpi == Instruction::JUMPI
+		)
+		{
+
+			*_out = AssemblyItem(Instruction::CALLDATASIZE, _calldatasize.debugData());
+			*_out = AssemblyItem(u256(3), _pushFour.debugData());
+			*_out = AssemblyItem(Instruction::GT, _lt.debugData());
+			*_out = _pushTag;
+			*_out = _jumpi;
+			return true;
+		}
+		else
+			return false;
+	}
+};
+
 template <typename... Method>
 void applyMethods(OptimiserState& _state)
 {
@@ -816,6 +851,7 @@ bool PeepholeOptimiser::optimise()
 			DeduplicateNextTagSize2,
 			DeduplicateNextTagSize1,
 			TagConjunctions,
+			FunctionSelectorGuard, 
 			TruthyAnd,
 			CalldataSizeCheckSimplify,
 			MulByPowerOfTwoToShl,
