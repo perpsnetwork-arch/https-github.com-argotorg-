@@ -696,6 +696,46 @@ struct DeduplicateNextTagSize1 : SimplePeepholeOptimizerMethod<DeduplicateNextTa
 	}
 };
 
+struct CalldataSizeCheckSimplify : SimplePeepholeOptimizerMethod<CalldataSizeCheckSimplify>
+{
+    static bool apply(OptimiserState& _state)
+    {
+        size_t window = 4;
+        if (_state.i + window > _state.items.size())
+            return false;
+
+        auto a = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 0); // PUSH n
+        auto b = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 1); // CALLDATASIZE
+        auto c = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 2); // LT
+        auto d = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 3); // ISZERO
+
+        // Match: PUSH n ; CALLDATASIZE ; LT ; ISZERO
+        if (
+            a->type() == Push &&
+            *b == Instruction::CALLDATASIZE &&
+            *c == Instruction::LT &&
+            *d == Instruction::ISZERO
+        )
+        {
+            u256 n = a->data();
+            if (n == 0)
+                return false;
+
+            u256 newConst = n - 1;
+
+            // Emit: CALLDATASIZE ; PUSH (n-1) ; GT
+            *_state.out = *b;
+            *_state.out = AssemblyItem(newConst, a->debugData());
+            *_state.out = AssemblyItem(Instruction::GT, c->debugData());
+
+            _state.i += window;
+            return true;
+        }
+
+        return false;
+    }
+};
+
 template <typename... Method>
 void applyMethods(OptimiserState& _state)
 {
@@ -747,6 +787,7 @@ bool PeepholeOptimiser::optimise()
 			DeduplicateNextTagSize1,
 			TagConjunctions,
 			TruthyAnd,
+			CalldataSizeCheckSimplify,
 			Identity
 		>(state);
 	if (m_optimisedItems.size() < m_items.size() || (
