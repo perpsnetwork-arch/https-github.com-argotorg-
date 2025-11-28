@@ -704,12 +704,11 @@ struct CalldataSizeCheckSimplify : SimplePeepholeOptimizerMethod<CalldataSizeChe
         if (_state.i + window > _state.items.size())
             return false;
 
-        auto a = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 0); // PUSH n
-        auto b = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 1); // CALLDATASIZE
-        auto c = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 2); // LT
-        auto d = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 3); // ISZERO
+        auto a = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 0);
+        auto b = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 1);
+        auto c = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 2); 
+        auto d = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 3); 
 
-        // Match: PUSH n ; CALLDATASIZE ; LT ; ISZERO
         if (
             a->type() == Push &&
             *b == Instruction::CALLDATASIZE &&
@@ -723,7 +722,6 @@ struct CalldataSizeCheckSimplify : SimplePeepholeOptimizerMethod<CalldataSizeChe
 
             u256 newConst = n - 1;
 
-            // Emit: CALLDATASIZE ; PUSH (n-1) ; GT
             *_state.out = *b;
             *_state.out = AssemblyItem(newConst, a->debugData());
             *_state.out = AssemblyItem(Instruction::GT, c->debugData());
@@ -734,6 +732,38 @@ struct CalldataSizeCheckSimplify : SimplePeepholeOptimizerMethod<CalldataSizeChe
 
         return false;
     }
+};
+
+struct MulByPowerOfTwoToShl : SimplePeepholeOptimizerMethod<MulByPowerOfTwoToShl>
+{
+	static bool apply(OptimiserState& _state)
+	{
+		if (!_state.evmVersion.hasBitwiseShifting())
+			return false;
+
+		size_t const windowSize = 2;
+		if (_state.i + windowSize > _state.items.size())
+			return false;
+
+		auto push = _state.items.begin() + static_cast<ptrdiff_t>(_state.i);
+		auto mul  = _state.items.begin() + static_cast<ptrdiff_t>(_state.i + 1);
+
+		if (push->type() != Push || mul->type() != Operation || mul->instruction() != Instruction::MUL)
+			return false;
+
+		u256 const c = push->data();
+
+		if (c == 0 || (c & (c - 1)) != 0)
+			return false;
+
+		unsigned const k = static_cast<unsigned>(boost::multiprecision::msb(c));
+
+		*_state.out = AssemblyItem(u256(k), push->debugData());
+		*_state.out = AssemblyItem(Instruction::SHL, mul->debugData());
+
+		_state.i += windowSize;
+		return true;
+	}
 };
 
 template <typename... Method>
@@ -788,6 +818,7 @@ bool PeepholeOptimiser::optimise()
 			TagConjunctions,
 			TruthyAnd,
 			CalldataSizeCheckSimplify,
+			MulByPowerOfTwoToShl,
 			Identity
 		>(state);
 	if (m_optimisedItems.size() < m_items.size() || (

@@ -1481,8 +1481,6 @@ BOOST_AUTO_TEST_CASE(peephole_iszero_iszero_jumpi)
 
 BOOST_AUTO_TEST_CASE(calldata_size_check_simplify)
 {
-	// Match: PUSH n ; CALLDATASIZE ; LT ; ISZERO
-	// Expect: CALLDATASIZE ; PUSH (n-1) ; GT
 	AssemblyItems items{
 		u256(5),
 		Instruction::CALLDATASIZE,
@@ -1502,6 +1500,47 @@ BOOST_AUTO_TEST_CASE(calldata_size_check_simplify)
 		items.begin(), items.end(),
 		expectation.begin(), expectation.end()
 	);
+}
+
+BOOST_AUTO_TEST_CASE(peephole_mul_power_of_two_to_shl)
+{
+	if (!solidity::test::CommonOptions::get().evmVersion().hasBitwiseShifting())
+		return;
+
+	{
+		AssemblyItems items{
+			u256(1024), 
+			Instruction::MUL
+		};
+
+		AssemblyItems expectation{
+			u256(10),
+			Instruction::SHL
+		};
+
+		PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
+		BOOST_REQUIRE(peepOpt.optimise());
+		BOOST_CHECK_EQUAL_COLLECTIONS(
+			items.begin(), items.end(),
+			expectation.begin(), expectation.end()
+		);
+	}
+
+	{
+		AssemblyItems items{
+			u256(12),
+			Instruction::MUL
+		};
+
+		AssemblyItems expectation = items;
+
+		PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
+		BOOST_REQUIRE(!peepOpt.optimise());
+		BOOST_CHECK_EQUAL_COLLECTIONS(
+			items.begin(), items.end(),
+			expectation.begin(), expectation.end()
+		);
+	}
 }
 
 BOOST_AUTO_TEST_CASE(jumpdest_removal)
