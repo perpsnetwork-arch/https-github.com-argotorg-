@@ -489,7 +489,7 @@ struct JumpToNext: SimplePeepholeOptimizerMethod<JumpToNext>
 
 struct RJumpToNext: SimplePeepholeOptimizerMethod<RJumpToNext>
 {
-	static size_t applySimple(
+	static bool applySimple(
 		AssemblyItem const& _rjump,
 		AssemblyItem const& _tag,
 		std::back_insert_iterator<AssemblyItems> _out
