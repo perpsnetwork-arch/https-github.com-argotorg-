@@ -1481,25 +1481,34 @@ BOOST_AUTO_TEST_CASE(peephole_iszero_iszero_jumpi)
 
 BOOST_AUTO_TEST_CASE(peephole_function_selector_guard)
 {
+    AssemblyItem tag0 = AssemblyItem(Tag, 0);
+    AssemblyItem tag1 = AssemblyItem(Tag, 1);
+    AssemblyItem pushTag1 = AssemblyItem(PushTag, 1);
+
     AssemblyItems items{
+        tag0,
         u256(4),
         Instruction::CALLDATASIZE,
         Instruction::LT,
         Instruction::ISZERO,
-        AssemblyItem(PushTag, 1),
-        Instruction::JUMPI
+        pushTag1,
+        Instruction::JUMPI,
+        tag1,
+        Instruction::STOP
     };
 
     AssemblyItems expectation{
+        tag0,
         u256(3),
         Instruction::CALLDATASIZE,
         Instruction::GT,
-        AssemblyItem(PushTag, 1),
-        Instruction::JUMPI
+        pushTag1,
+        Instruction::JUMPI,
+        tag1,
+        Instruction::STOP
     };
 
     PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
-
     BOOST_REQUIRE(peepOpt.optimise());
 
     BOOST_CHECK_EQUAL_COLLECTIONS(

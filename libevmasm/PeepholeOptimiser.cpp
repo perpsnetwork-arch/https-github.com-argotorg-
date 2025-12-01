@@ -696,38 +696,50 @@ struct DeduplicateNextTagSize1 : SimplePeepholeOptimizerMethod<DeduplicateNextTa
 	}
 };
 
-struct FunctionSelectorGuard: SimplePeepholeOptimizerMethod<FunctionSelectorGuard>
+struct FunctionSelectorGuard : SimplePeepholeOptimizerMethod<FunctionSelectorGuard>
 {
-	static bool applySimple(
-		AssemblyItem const& _pushFour,
-		AssemblyItem const& _calldatasize,
-		AssemblyItem const& _lt,
-		AssemblyItem const& _iszero,
-		AssemblyItem const& _pushTag,
-		AssemblyItem const& _jumpi,
-		std::back_insert_iterator<AssemblyItems> _out
-	)
-	{
-		if (
-			_pushFour.type() == Push &&
-			_pushFour.data() == u256(4) &&
-			_calldatasize == Instruction::CALLDATASIZE &&
-			_lt == Instruction::LT &&
-			_iszero == Instruction::ISZERO &&
-			_pushTag.type() == PushTag &&
-			_jumpi == Instruction::JUMPI
-		)
-		{
-			*_out = AssemblyItem(u256(3), _pushFour.debugData());
-			*_out = AssemblyItem(Instruction::CALLDATASIZE, _calldatasize.debugData());
-			*_out = AssemblyItem(Instruction::GT, _lt.debugData());
-			*_out = _pushTag;
-			*_out = _jumpi;
-			return true;
-		}
-		else
-			return false;
-	}
+    static bool apply(OptimiserState& _state)
+    {
+        size_t window = 6;
+        if (_state.i + window > _state.items.size())
+            return false;
+
+        if (_state.i == 0)
+            return false;
+        if (_state.items[_state.i - 1].type() != Tag)
+            return false;
+
+        auto& a = _state.items[_state.i + 0];
+        auto& b = _state.items[_state.i + 1];
+        auto& c = _state.items[_state.i + 2];
+        auto& d = _state.items[_state.i + 3];
+        auto& e = _state.items[_state.i + 4];
+        auto& f = _state.items[_state.i + 5];
+
+        if (a.type() != Push || a.data() != u256(4))
+            return false;
+
+        if (!(b == Instruction::CALLDATASIZE))
+            return false;
+        if (!(c == Instruction::LT))
+            return false;
+        if (!(d == Instruction::ISZERO))
+            return false;
+
+        if (e.type() != PushTag)
+            return false;
+        if (!(f == Instruction::JUMPI))
+            return false;
+
+        *_state.out = AssemblyItem(u256(3), a.debugData());
+        *_state.out = AssemblyItem(Instruction::CALLDATASIZE, b.debugData());
+        *_state.out = AssemblyItem(Instruction::GT, c.debugData());
+        *_state.out = e;
+        *_state.out = f;
+
+        _state.i += window;
+        return true;
+    }
 };
 
 template <typename... Method>
