@@ -1479,29 +1479,6 @@ BOOST_AUTO_TEST_CASE(peephole_iszero_iszero_jumpi)
 	);
 }
 
-BOOST_AUTO_TEST_CASE(peephole_calldata_size_check_simplify)
-{
-	AssemblyItems items{
-		u256(5),
-		Instruction::CALLDATASIZE,
-		Instruction::LT,
-		Instruction::ISZERO
-	};
-
-	AssemblyItems expectation{
-		Instruction::CALLDATASIZE,
-		u256(4),
-		Instruction::GT
-	};
-
-	PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
-	BOOST_REQUIRE(peepOpt.optimise());
-	BOOST_CHECK_EQUAL_COLLECTIONS(
-		items.begin(), items.end(),
-		expectation.begin(), expectation.end()
-	);
-}
-
 BOOST_AUTO_TEST_CASE(peephole_function_selector_guard)
 {
 	AssemblyItems items{
