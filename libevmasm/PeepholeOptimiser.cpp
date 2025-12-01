@@ -718,77 +718,15 @@ struct FunctionSelectorGuard: SimplePeepholeOptimizerMethod<FunctionSelectorGuar
 			_jumpi == Instruction::JUMPI
 		)
 		{
-			// CALLDATASIZE
-			*_out = AssemblyItem(Instruction::CALLDATASIZE, _calldatasize.debugData());
-			// PUSH 3
 			*_out = AssemblyItem(u256(3), _pushFour.debugData());
-			// GT   (cds > 3 <=> cds >= 4)
+			*_out = AssemblyItem(Instruction::CALLDATASIZE, _calldatasize.debugData());
 			*_out = AssemblyItem(Instruction::GT, _lt.debugData());
-			// Preserve tag and JUMPI
 			*_out = _pushTag;
 			*_out = _jumpi;
 			return true;
 		}
 		else
 			return false;
-	}
-};
-
-struct ErrorDispatcherStandardPanic: SimplePeepholeOptimizerMethod<ErrorDispatcherStandardPanic>
-{
-	static bool applySimple(
-		AssemblyItem const& _pushSelector,
-		AssemblyItem const& _pushE0,
-		AssemblyItem const& _shl,
-		AssemblyItem const& _pushZero1,
-		AssemblyItem const& _mstore1,
-		AssemblyItem const& _pushCode,
-		AssemblyItem const& _push4,
-		AssemblyItem const& _mstore2,
-		AssemblyItem const& _push24,
-		AssemblyItem const& _pushZero2,
-		AssemblyItem const& _revert,
-		std::back_insert_iterator<AssemblyItems> _out
-	)
-	{
-		if (!(_pushSelector.type() == Push && _pushSelector.data() == u256(0x4E487B71)))
-			return false;
-		if (!(_pushE0.type() == Push && _pushE0.data() == u256(0xE0)))
-			return false;
-		if (!(_shl == Instruction::SHL))
-			return false;
-		if (!(_pushZero1 == Instruction::PUSH0))
-			return false;
-		if (!(_mstore1 == Instruction::MSTORE))
-			return false;
-		if (_pushCode.type() != Push)
-			return false;
-		if (_pushCode.data() > u256(0xFF))
-			return false;
-		if (!(_push4.type() == Push && _push4.data() == u256(4)))
-			return false;
-		if (!(_mstore2 == Instruction::MSTORE))
-			return false;
-		if (!(_push24.type() == Push && _push24.data() == u256(0x24)))
-			return false;
-		if (!(_pushZero2 == Instruction::PUSH0))
-			return false;
-		if (!(_revert == Instruction::REVERT))
-			return false;
-
-		u256 selectorWord = _pushSelector.data() << (256 - 32);
-
-		*_out = AssemblyItem(selectorWord, _pushSelector.debugData());
-		*_out = _pushZero1;
-		*_out = _mstore1;
-		*_out = _pushCode;
-		*_out = _push4;
-		*_out = _mstore2;
-		*_out = _push24;
-		*_out = _pushZero2;
-		*_out = _revert;
-
-		return true;
 	}
 };
 
@@ -842,8 +780,7 @@ bool PeepholeOptimiser::optimise()
 			DeduplicateNextTagSize2,
 			DeduplicateNextTagSize1,
 			TagConjunctions,
-			//ErrorDispatcherStandardPanic, 
-			//FunctionSelectorGuard, 
+			FunctionSelectorGuard, 
 			TruthyAnd,
 			Identity
 		>(state);

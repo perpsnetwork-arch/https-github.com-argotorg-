@@ -1481,93 +1481,30 @@ BOOST_AUTO_TEST_CASE(peephole_iszero_iszero_jumpi)
 
 BOOST_AUTO_TEST_CASE(peephole_function_selector_guard)
 {
-	AssemblyItems items{
-		u256(4),
-		Instruction::CALLDATASIZE,
-		Instruction::LT,
-		Instruction::ISZERO,
-		AssemblyItem(PushTag, 1),
-		Instruction::JUMPI
-	};
-	AssemblyItems expectation{
-		Instruction::CALLDATASIZE,
-		u256(3),
-		Instruction::GT,
-		AssemblyItem(PushTag, 1),
-		Instruction::JUMPI
-	};
-
-	PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
-	BOOST_REQUIRE(peepOpt.optimise());
-	BOOST_CHECK_EQUAL_COLLECTIONS(
-		items.begin(), items.end(),
-		expectation.begin(), expectation.end()
-	);
-}
-
-BOOST_AUTO_TEST_CASE(peephole_error_dispatcher_standard_panic)
-{
-    AssemblyItems input{
-        u256(0x4E487B71),
-        u256(0xE0),
-        Instruction::SHL,
-        Instruction::PUSH0,
-        Instruction::MSTORE,
-        u256(0x11),
-        u256(0x04),
-        Instruction::MSTORE,
-        u256(0x24),
-        Instruction::PUSH0,
-        Instruction::REVERT
+    AssemblyItems items{
+        u256(4),
+        Instruction::CALLDATASIZE,
+        Instruction::LT,
+        Instruction::ISZERO,
+        AssemblyItem(PushTag, 1),
+        Instruction::JUMPI
     };
-
-    u256 shiftedSelector = u256(0x4E487B71) << (256 - 32);
 
     AssemblyItems expectation{
-        shiftedSelector,
-        Instruction::PUSH0,
-        Instruction::MSTORE,
-        u256(0x11),
-        u256(0x04),
-        Instruction::MSTORE,
-        u256(0x24),
-        Instruction::PUSH0,
-        Instruction::REVERT
+        u256(3),
+        Instruction::CALLDATASIZE,
+        Instruction::GT,
+        AssemblyItem(PushTag, 1),
+        Instruction::JUMPI
     };
 
-    PeepholeOptimiser peepOpt(input, solidity::test::CommonOptions::get().evmVersion());
+    PeepholeOptimiser peepOpt(items, solidity::test::CommonOptions::get().evmVersion());
+
     BOOST_REQUIRE(peepOpt.optimise());
 
     BOOST_CHECK_EQUAL_COLLECTIONS(
-        input.begin(), input.end(),
+        items.begin(), items.end(),
         expectation.begin(), expectation.end()
-    );
-}
-
-BOOST_AUTO_TEST_CASE(peephole_error_dispatcher_standard_panic_negative)
-{
-    AssemblyItems input{
-        u256(0x4E487B71),
-        u256(0xE0),
-        Instruction::SHR,
-        Instruction::PUSH0,
-        Instruction::MSTORE,
-        u256(0x11),
-        u256(0x04),
-        Instruction::MSTORE,
-        u256(0x24),
-        Instruction::PUSH0,
-        Instruction::REVERT
-    };
-
-    AssemblyItems original = input;
-
-    PeepholeOptimiser peepOpt(input, solidity::test::CommonOptions::get().evmVersion());
-    BOOST_CHECK(!peepOpt.optimise());
-
-    BOOST_CHECK_EQUAL_COLLECTIONS(
-        input.begin(), input.end(),
-        original.begin(), original.end()
     );
 }
 
