@@ -792,7 +792,7 @@ bool PeepholeOptimiser::optimise()
 			DeduplicateNextTagSize2,
 			DeduplicateNextTagSize1,
 			TagConjunctions,
-			FunctionSelectorGuard, 
+			FunctionSelectorGuard,
 			TruthyAnd,
 			Identity
 		>(state);
