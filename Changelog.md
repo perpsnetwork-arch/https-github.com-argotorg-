@@ -1,11 +1,29 @@
-### 0.8.32 (unreleased)
+### 0.8.34 (unreleased)
 
 Language Features:
 
 Compiler Features:
+* Yul Optimizer: Remove redundant prerequisite steps from the default optimizer sequence.
 
 Bugfixes:
+
+
+### 0.8.33 (2025-12-18)
+
+Bugfixes:
+* TypeChecker: Fix internal error when accessing getters of constant variables.
+
+
+### 0.8.32 (2025-12-18)
+
+Important Bugfixes:
+* Code Generator: Fix a bug in clearing/copying of arrays that straddle the end of storage, potentially resulting in assignment/initialization/`delete`/`push()`/`pop()` skipping some or all of the intended storage writes.
+
+
+Bugfixes:
+* Codegen: Fix internal compiler error when emitting events via module member access.
 * TypeChecker: Fix error and event selectors not being considered compile-time constant.
+* TypeChecker: Fix `string.concat` and `bytes.concat` with constant arguments not being considered compile-time constant.
 
 
 ### 0.8.31 (2025-12-03)
