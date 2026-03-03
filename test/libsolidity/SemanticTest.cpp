@@ -14,25 +14,31 @@
 
 #include <test/libsolidity/SemanticTest.h>
 
-#include <libsolutil/Whiskers.h>
-#include <libyul/Exceptions.h>
-#include <test/Common.h>
-#include <test/libsolidity/util/BytesUtils.h>
+#include <functional>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 #include <boost/algorithm/string.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
 #include <boost/throw_exception.hpp>
 
-#include <algorithm>
-#include <cctype>
-#include <fstream>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <utility>
+#include <range/v3/algorithm/find_if.hpp>
+#include <range/v3/view/chunk.hpp>
+#include <range/v3/view/enumerate.hpp>
+#include <range/v3/view/join.hpp>
+#include <range/v3/view/transform.hpp>
+#include <range/v3/range/conversion.hpp>
+
+#include <libsolutil/CommonData.h>
+#include <libsolutil/Whiskers.h>
+#include <libyul/Exceptions.h>
+
+#include <test/Common.h>
+#include <test/libsolidity/util/Compiler.h>
+#include <test/libsolidity/util/BytesUtils.h>
 
 using namespace solidity;
 using namespace solidity::yul;
@@ -43,7 +49,6 @@ using namespace solidity::frontend::test;
 using namespace boost::algorithm;
 using namespace boost::unit_test;
 using namespace std::string_literals;
-namespace fs = boost::filesystem;
 
 std::ostream& solidity::frontend::test::operator<<(std::ostream& _output, RequiresYulOptimizer _requiresYulOptimizer)
 {
@@ -118,8 +123,8 @@ SemanticTest::SemanticTest(
 
 	if (m_enforceGasCost)
 	{
-		m_compiler.setMetadataFormat(CompilerStack::MetadataFormat::NoMetadata);
-		m_compiler.setMetadataHash(CompilerStack::MetadataHash::None);
+		m_compilerInput.metadataAppendCBOR = false;
+		m_compilerInput.metadataHash = MetadataHash::None;
 	}
 }
 
@@ -184,19 +189,22 @@ std::vector<SideEffectHook> SemanticTest::makeSideEffectHooks() const
 		[](FunctionCall const& _call) -> std::vector<std::string>
 		{
 			if (_call.signature == "isoltest_side_effects_test")
-			{
-				std::vector<std::string> result;
-				for (auto const& argument: _call.arguments.parameters)
-					result.emplace_back(util::toHex(argument.rawBytes));
-				return result;
-			}
+				return _call.arguments.parameters | ranges::views::transform([](auto const& _param){
+					return util::toHex(_param.rawBytes);
+				}) | ranges::to<std::vector>();
+
 			return {};
 		},
 		bind(&SemanticTest::eventSideEffectHook, this, _1)
 	};
 }
 
-std::string SemanticTest::formatEventParameter(std::optional<AnnotatedEventSignature> _signature, bool _indexed, size_t _index, bytes const& _data)
+std::string SemanticTest::formatEventParameter(
+	CompiledContract::Event const* _signature,
+	bool _indexed,
+	size_t _index,
+	bytes const& _data
+)
 {
 	auto isPrintableASCII = [](bytes const& s)
 	{
@@ -217,7 +225,7 @@ std::string SemanticTest::formatEventParameter(std::optional<AnnotatedEventSigna
 	ABIType abiType(ABIType::Type::Hex);
 	if (isPrintableASCII(_data))
 		abiType = ABIType(ABIType::Type::String);
-	if (_signature.has_value())
+	if (_signature)
 	{
 		std::vector<std::string> const& types = _indexed ? _signature->indexedTypes : _signature->nonIndexedTypes;
 		if (_index < types.size())
@@ -232,70 +240,54 @@ std::string SemanticTest::formatEventParameter(std::optional<AnnotatedEventSigna
 std::vector<std::string> SemanticTest::eventSideEffectHook(FunctionCall const&) const
 {
 	std::vector<std::string> sideEffects;
-	std::vector<LogRecord> recordedLogs = ExecutionFramework::recordedLogs();
-	for (LogRecord const& log: recordedLogs)
+	for (LogRecord const& log: ExecutionFramework::recordedLogs())
 	{
-		std::optional<AnnotatedEventSignature> eventSignature;
-		if (!log.topics.empty())
-			eventSignature = matchEvent(log.topics[0]);
-		std::stringstream sideEffect;
-		sideEffect << "emit ";
-		if (eventSignature.has_value())
-			sideEffect << eventSignature.value().signature;
-		else
-			sideEffect << "<anonymous>";
+		soltestAssert(log.data.size() % 32 == 0, "");
 
+		std::stringstream sideEffect;
+
+		auto const& contracts = m_compiler.output().contracts();
+		auto const& topics = log.topics;
+		auto const& data = log.data;
+
+		auto const& events = contracts | ranges::views::transform([](auto const* contract) {
+	        return ranges::views::all(contract->events);
+		}) | ranges::views::join | ranges::to<std::vector<CompiledContract::Event>>();
+
+		CompiledContract::Event const* event = nullptr;
+		if (!topics.empty())
+		{
+			auto e = ranges::find_if(events, [&](auto const& _e) {
+		        return keccak256(_e.signature) == topics.front() && !_e.isAnonymous;
+		    });
+			event = (e != events.end()) ? &*e : nullptr;
+		}
+
+		sideEffect << "emit " << (event ? event->signature : "<anonymous>");
 		if (m_contractAddress != log.creator)
 			sideEffect << " from 0x" << log.creator;
 
-		std::vector<std::string> eventStrings;
-		size_t index{0};
-		for (h256 const& topic: log.topics)
-		{
-			if (!eventSignature.has_value() || index != 0)
-				eventStrings.push_back("#" + formatEventParameter(eventSignature, true, index, topic.asBytes()));
-			++index;
-		}
+		auto filteredTopics = topics | ranges::views::enumerate | ranges::views::filter([&](auto const& _topic) {
+			auto const& [index, _] = _topic;
+			return !event || index != 0;
+		});
+		auto formattedTopics = filteredTopics | ranges::views::transform([&](auto const& _topic) {
+			auto const& [index, topic] = _topic;
+		    return "#" + formatEventParameter(event, true, index, topic.asBytes());
+		});
 
-		soltestAssert(log.data.size() % 32 == 0, "");
-		for (size_t index = 0; index < log.data.size() / 32; ++index)
-		{
-			auto begin = log.data.begin() + static_cast<long>(index * 32);
-			bytes const& data = bytes{begin, begin + 32};
-			eventStrings.emplace_back(formatEventParameter(eventSignature, false, index, data));
-		}
+		auto chunkedData = data | ranges::views::chunk(32) | ranges::views::enumerate;
+		auto formattedData = chunkedData | ranges::views::transform([&](auto const& _data) {
+	       	auto const& [index, chunk] = _data;
+		    return formatEventParameter(event, false, index, bytes{chunk.begin(), chunk.end()});
+		});
 
-		if (!eventStrings.empty())
-			sideEffect << ": ";
-		sideEffect << joinHumanReadable(eventStrings);
+		auto params = ranges::views::concat(formattedTopics, formattedData) | ranges::to<std::vector>();
+		sideEffect << (!params.empty() ? ": " : "") << util::joinHumanReadable(params, ", ");
+
 		sideEffects.emplace_back(sideEffect.str());
 	}
 	return sideEffects;
-}
-
-std::optional<AnnotatedEventSignature> SemanticTest::matchEvent(util::h256 const& hash) const
-{
-	std::optional<AnnotatedEventSignature> result;
-	for (std::string& contractName: m_compiler.contractNames())
-	{
-		ContractDefinition const& contract = m_compiler.contractDefinition(contractName);
-		for (EventDefinition const* event: contract.events() + contract.usedInterfaceEvents())
-		{
-			FunctionTypePointer eventFunctionType = event->functionType(true);
-			if (!event->isAnonymous() && keccak256(eventFunctionType->externalSignature()) == hash)
-			{
-				AnnotatedEventSignature eventInfo;
-				eventInfo.signature = eventFunctionType->externalSignature();
-				for (auto const& param: event->parameters())
-					if (param->isIndexed())
-						eventInfo.indexedTypes.emplace_back(param->type()->toString(true));
-					else
-						eventInfo.nonIndexedTypes.emplace_back(param->type()->toString(true));
-				result = eventInfo;
-			}
-		}
-	}
-	return result;
 }
 
 frontend::OptimiserSettings SemanticTest::optimizerSettingsFor(RequiresYulOptimizer _requiresYulOptimizer)
@@ -364,7 +356,7 @@ TestCase::TestResult SemanticTest::runTest(
 	for (TestFunctionCall& test: m_tests)
 		test.reset();
 
-	std::map<std::string, solidity::test::Address> libraries;
+	std::map<std::string, Address> libraries;
 
 	bool constructed = false;
 
@@ -383,13 +375,14 @@ TestCase::TestResult SemanticTest::runTest(
 		}
 		else if (test.call().kind == FunctionCall::Kind::Library)
 		{
+			std::string name = test.call().libraryFile + ":" + test.call().signature;
 			soltestAssert(
-				deploy(test.call().signature, 0, {}, libraries) && m_transactionSuccessful,
+				deploy(name, 0, {}, libraries) && m_transactionSuccessful,
 				"Failed to deploy library " + test.call().signature);
 			// For convenience, in semantic tests we assume that an unqualified name like `L` is equivalent to one
 			// with an empty source unit name (`:L`). This is fine because the compiler never uses unqualified
 			// names in the Yul code it produces and does not allow `linkersymbol()` at all in inline assembly.
-			libraries[test.call().libraryFile + ":" + test.call().signature] = m_contractAddress;
+			libraries[name] = m_contractAddress;
 			continue;
 		}
 		else
@@ -416,7 +409,13 @@ TestCase::TestResult SemanticTest::runTest(
 		}
 		else
 		{
+			ContractName contractName{m_sources.mainSourceFile, ""};
+
+			auto const* contract = m_compiler.output().contract(contractName);
+			soltestAssert(contract);
+
 			bytes output;
+
 			if (test.call().kind == FunctionCall::Kind::LowLevel)
 				output = callLowLevel(test.call().arguments.rawBytes(), test.call().value.value);
 			else if (test.call().kind == FunctionCall::Kind::Builtin)
@@ -434,7 +433,7 @@ TestCase::TestResult SemanticTest::runTest(
 			{
 				soltestAssert(
 					m_allowNonExistingFunctions ||
-					m_compiler.interfaceSymbols(m_compiler.lastContractName(m_sources.mainSourceFile))["methods"].contains(test.call().signature),
+					contract->interfaceSymbols["methods"].contains(test.call().signature),
 					"The function " + test.call().signature + " is not known to the compiler"
 				);
 
@@ -462,7 +461,7 @@ TestCase::TestResult SemanticTest::runTest(
 			test.setFailure(!m_transactionSuccessful);
 			test.setRawBytes(std::move(output));
 			if (test.call().kind != FunctionCall::Kind::LowLevel)
-				test.setContractABI(m_compiler.contractABI(m_compiler.lastContractName(m_sources.mainSourceFile)));
+				test.setContractABI(contract->contractABI);
 		}
 
 		std::vector<std::string> effects;
