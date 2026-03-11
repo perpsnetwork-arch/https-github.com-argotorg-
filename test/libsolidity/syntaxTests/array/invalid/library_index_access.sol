@@ -1,6 +1,6 @@
-library C {
+library L {
     function f() view public {
-        C[0];
+        L[1];
     }
 }
 // ----
