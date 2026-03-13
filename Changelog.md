@@ -12,6 +12,7 @@ Compiler Features:
 * Yul EVM Code Transform: Improve stack shuffler performance by fixing a BFS deduplication issue.
 
 Bugfixes:
+ * Name Resolver: Fix incorrect shadowing warning for variables declared in non-overlapping scopes.
 
 
 ### 0.8.34 (2026-02-18)
