@@ -161,6 +161,10 @@ set(sources
 	interface/SMTSolverCommand.h
 	interface/StandardCompiler.cpp
 	interface/StandardCompiler.h
+	interface/StandardJSONInput.h
+	interface/StandardJSONInput.cpp
+	interface/StandardJSONOutput.h
+	interface/StandardJSONOutput.cpp
 	interface/StorageLayout.cpp
 	interface/StorageLayout.h
 	interface/UniversalCallback.h
