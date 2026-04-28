@@ -1,0 +1,24 @@
+{
+    "errors": [
+        {
+            "component": "general",
+            "errorCode": "1605",
+            "formattedMessage": "ParserError: Invalid UTF-8 sequence in comment.
+ --> source_invalid_utf8.sol:1:1:
+  |
+1 | /**\ufffd*/
+  | ^^^^^^
+
+",
+            "message": "Invalid UTF-8 sequence in comment.",
+            "severity": "error",
+            "sourceLocation": {
+                "end": 6,
+                "file": "source_invalid_utf8.sol",
+                "start": 0
+            },
+            "type": "ParserError"
+        }
+    ],
+    "sources": {}
+}

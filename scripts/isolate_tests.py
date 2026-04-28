@@ -102,13 +102,17 @@ def extract_docs_cases(path, beginMarkers):
 
 def write_cases(f, solidityTests, yulTests):
     cleaned_filename = f.replace(".","_").replace("-","_").replace(" ","_").lower()
+    if "invalid_utf8" in f:
+        return
+
     for language, test in [("sol", t) for t in solidityTests] + [("yul", t) for t in yulTests]:
+
         # When code examples are extracted they are indented by 8 spaces, which violates the style guide,
         # so before checking remove 4 spaces from each line.
         remainder = dedent(test)
         source_code_hash = hashlib.sha256(test.encode("utf-8")).hexdigest()
         sol_filename = f'test_{source_code_hash}_{cleaned_filename}.{language}'
-        with open(sol_filename, mode='w', encoding='utf8', newline='') as fi:
+        with open(sol_filename, mode='w', encoding='utf8', errors='replace', newline='') as fi:
             fi.write(remainder)
 
 def extract_and_write(path, language):
@@ -124,7 +128,7 @@ def extract_and_write(path, language):
             yulCases  = extract_yul_docs_cases(path)
     elif path.endswith('.sol'):
         if language in ("solidity", ""):
-            with open(path, mode='r', encoding='utf8', newline='') as f:
+            with open(path, mode='r', encoding='utf8', errors='surrogateescape', newline='') as f:
                 cases = [f.read()]
     else:
         cases = extract_test_cases(path)
@@ -159,7 +163,5 @@ if __name__ == '__main__':
             if 'compilationTests' in subdirs:
                 subdirs.remove('compilationTests')
             for f in files:
-                if basename(f) == "invalid_utf8_sequence.sol":
-                    continue  # ignore the test with broken utf-8 encoding
                 path = join(root, f)
                 extract_and_write(path, options.language)

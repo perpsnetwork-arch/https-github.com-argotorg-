@@ -1,0 +1,43 @@
+{
+    "errors": [
+        {
+            "component": "general",
+            "errorCode": "2314",
+            "formattedMessage": "ParserError: Expected identifier but got 'ILLEGAL'
+ --> source_invalid_utf8.sol:1:10:
+  |
+1 | contract \ufffd {}
+  |          ^
+
+",
+            "message": "Expected identifier but got 'ILLEGAL'",
+            "severity": "error",
+            "sourceLocation": {
+                "end": 10,
+                "file": "source_invalid_utf8.sol",
+                "start": 9
+            },
+            "type": "ParserError"
+        },
+        {
+            "component": "general",
+            "errorCode": "2314",
+            "formattedMessage": "ParserError: Expected identifier but got '{'
+ --> valid.sol:1:10:
+  |
+1 | contract {}
+  |          ^
+
+",
+            "message": "Expected identifier but got '{'",
+            "severity": "error",
+            "sourceLocation": {
+                "end": 10,
+                "file": "valid.sol",
+                "start": 9
+            },
+            "type": "ParserError"
+        }
+    ],
+    "sources": {}
+}
