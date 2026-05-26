@@ -18,6 +18,7 @@ set(sources
 	Scanner.h
 	CharStreamProvider.h
 	SemanticDebugData.h
+	SemanticDebugDataTable.h
 	SemVerHandler.cpp
 	SemVerHandler.h
 	SourceLocation.h

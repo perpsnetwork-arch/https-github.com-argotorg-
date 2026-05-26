@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: GPL-3.0
 
 #include <liblangutil/DebugData.h>
+#include <liblangutil/SemanticDebugDataTable.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -62,6 +63,23 @@ BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().location->pointerID);
 	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().location->pointerID, "pointer:value");
+}
+
+BOOST_AUTO_TEST_CASE(semantic_debug_data_table_uses_ast_id)
+{
+	auto semanticDebugData = std::make_shared<SemanticDebugData const>(SemanticDebugData{
+		.lexicalScopeID = 17
+	});
+
+	SemanticDebugDataTable table;
+	BOOST_CHECK(table.empty());
+
+	table.set(23, semanticDebugData);
+
+	BOOST_CHECK(!table.empty());
+	BOOST_CHECK(table.find(23) == semanticDebugData);
+	BOOST_CHECK(!table.find(24));
+	BOOST_CHECK(!table.find(std::nullopt));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
