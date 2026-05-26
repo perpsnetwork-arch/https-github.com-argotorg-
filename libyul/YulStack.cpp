@@ -29,7 +29,6 @@
 #include <libyul/backends/evm/EVMDialect.h>
 #include <libyul/backends/evm/EVMObjectCompiler.h>
 #include <libyul/ObjectParser.h>
-#include <libyul/optimiser/ASTCopier.h>
 #include <libyul/optimiser/Semantics.h>
 #include <libyul/optimiser/Suite.h>
 #include <libevmasm/Assembly.h>
@@ -383,11 +382,7 @@ void reattachSemanticDebugData(Block& _block, SemanticDebugDataTable const& _tab
 void reattachSemanticDebugData(Object& _object, SemanticDebugDataTable const& _table)
 {
 	if (_object.hasCode())
-	{
-		Block root = ASTCopier{}.translate(_object.code()->root());
-		reattachSemanticDebugData(root, _table);
-		_object.setCode(std::make_shared<AST>(*_object.dialect(), std::move(root)), _object.analysisInfo);
-	}
+		reattachSemanticDebugData(const_cast<Block&>(_object.code()->root()), _table);
 
 	for (auto& subNode: _object.subObjects)
 		if (auto* subObject = dynamic_cast<Object*>(subNode.get()))
@@ -790,6 +785,14 @@ std::shared_ptr<Object> YulStack::parserResult() const
 	yulAssert(m_parserResult, "");
 	yulAssert(m_parserResult->hasCode(), "");
 	return m_parserResult;
+}
+
+void YulStack::attachSemanticDebugData(SemanticDebugDataTable const& _table)
+{
+	yulAssert(m_stackState >= AnalysisSuccessful, "Analysis was not successful.");
+	yulAssert(m_parserResult, "");
+	if (!_table.empty())
+		reattachSemanticDebugData(*m_parserResult, _table);
 }
 
 Dialect const& YulStack::dialect() const

@@ -48,6 +48,7 @@ class Assembly;
 namespace solidity::langutil
 {
 class Scanner;
+class SemanticDebugDataTable;
 }
 
 namespace solidity::yul
@@ -146,6 +147,8 @@ public:
 
 	/// Return the parsed and analyzed object.
 	std::shared_ptr<Object> parserResult() const;
+
+	void attachSemanticDebugData(langutil::SemanticDebugDataTable const& _table);
 
 	Dialect const& dialect() const;
 
