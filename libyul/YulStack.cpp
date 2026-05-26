@@ -18,6 +18,7 @@
 
 #include <libyul/YulStack.h>
 
+#include <libyul/AST.h>
 #include <libyul/AsmAnalysis.h>
 #include <libyul/AsmAnalysisInfo.h>
 #include <libyul/backends/evm/ssa/SSACFGBuilder.h>
@@ -28,11 +29,13 @@
 #include <libyul/backends/evm/EVMDialect.h>
 #include <libyul/backends/evm/EVMObjectCompiler.h>
 #include <libyul/ObjectParser.h>
+#include <libyul/optimiser/ASTCopier.h>
 #include <libyul/optimiser/Semantics.h>
 #include <libyul/optimiser/Suite.h>
 #include <libevmasm/Assembly.h>
 #include <libevmasm/Ethdebug.h>
 #include <liblangutil/Scanner.h>
+#include <liblangutil/SemanticDebugDataTable.h>
 #include <liblangutil/SourceReferenceFormatter.h>
 
 #include <boost/algorithm/string.hpp>
@@ -44,6 +47,354 @@ using namespace solidity::frontend;
 using namespace solidity::yul;
 using namespace solidity::langutil;
 using namespace solidity::util;
+
+namespace
+{
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, langutil::DebugData::ConstPtr const& _debugData)
+{
+	if (_debugData && _debugData->astID && _debugData->semanticDebugData)
+		_table.set(*_debugData->astID, _debugData->semanticDebugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, NameWithDebugData const& _name)
+{
+	collectSemanticDebugData(_table, _name.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Literal const& _literal);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Identifier const& _identifier);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, BuiltinName const& _builtin);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, FunctionName const& _functionName);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Expression const& _expression);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Case const& _case);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Statement const& _statement);
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Block const& _block);
+
+template <typename T>
+void collectSemanticDebugData(SemanticDebugDataTable& _table, std::vector<T> const& _nodes)
+{
+	for (auto const& node: _nodes)
+		collectSemanticDebugData(_table, node);
+}
+
+template <typename T>
+void collectSemanticDebugData(SemanticDebugDataTable& _table, std::unique_ptr<T> const& _node)
+{
+	if (_node)
+		collectSemanticDebugData(_table, *_node);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Literal const& _literal)
+{
+	collectSemanticDebugData(_table, _literal.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Identifier const& _identifier)
+{
+	collectSemanticDebugData(_table, _identifier.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, BuiltinName const& _builtin)
+{
+	collectSemanticDebugData(_table, _builtin.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, FunctionName const& _functionName)
+{
+	std::visit([&](auto const& node) { collectSemanticDebugData(_table, node); }, _functionName);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, FunctionCall const& _call)
+{
+	collectSemanticDebugData(_table, _call.debugData);
+	collectSemanticDebugData(_table, _call.functionName);
+	collectSemanticDebugData(_table, _call.arguments);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Expression const& _expression)
+{
+	std::visit([&](auto const& node) { collectSemanticDebugData(_table, node); }, _expression);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, ExpressionStatement const& _statement)
+{
+	collectSemanticDebugData(_table, _statement.debugData);
+	collectSemanticDebugData(_table, _statement.expression);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Assignment const& _assignment)
+{
+	collectSemanticDebugData(_table, _assignment.debugData);
+	collectSemanticDebugData(_table, _assignment.variableNames);
+	collectSemanticDebugData(_table, _assignment.value);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, VariableDeclaration const& _varDecl)
+{
+	collectSemanticDebugData(_table, _varDecl.debugData);
+	collectSemanticDebugData(_table, _varDecl.variables);
+	collectSemanticDebugData(_table, _varDecl.value);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, FunctionDefinition const& _function)
+{
+	collectSemanticDebugData(_table, _function.debugData);
+	collectSemanticDebugData(_table, _function.parameters);
+	collectSemanticDebugData(_table, _function.returnVariables);
+	collectSemanticDebugData(_table, _function.body);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, If const& _if)
+{
+	collectSemanticDebugData(_table, _if.debugData);
+	collectSemanticDebugData(_table, _if.condition);
+	collectSemanticDebugData(_table, _if.body);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Case const& _case)
+{
+	collectSemanticDebugData(_table, _case.debugData);
+	collectSemanticDebugData(_table, _case.value);
+	collectSemanticDebugData(_table, _case.body);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Switch const& _switch)
+{
+	collectSemanticDebugData(_table, _switch.debugData);
+	collectSemanticDebugData(_table, _switch.expression);
+	collectSemanticDebugData(_table, _switch.cases);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, ForLoop const& _forLoop)
+{
+	collectSemanticDebugData(_table, _forLoop.debugData);
+	collectSemanticDebugData(_table, _forLoop.pre);
+	collectSemanticDebugData(_table, _forLoop.condition);
+	collectSemanticDebugData(_table, _forLoop.post);
+	collectSemanticDebugData(_table, _forLoop.body);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Break const& _break)
+{
+	collectSemanticDebugData(_table, _break.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Continue const& _continue)
+{
+	collectSemanticDebugData(_table, _continue.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Leave const& _leave)
+{
+	collectSemanticDebugData(_table, _leave.debugData);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Statement const& _statement)
+{
+	std::visit([&](auto const& node) { collectSemanticDebugData(_table, node); }, _statement);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Block const& _block)
+{
+	collectSemanticDebugData(_table, _block.debugData);
+	collectSemanticDebugData(_table, _block.statements);
+}
+
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Object const& _object)
+{
+	if (_object.hasCode())
+		collectSemanticDebugData(_table, _object.code()->root());
+
+	for (auto const& subNode: _object.subObjects)
+		if (auto const* subObject = dynamic_cast<Object const*>(subNode.get()))
+			collectSemanticDebugData(_table, *subObject);
+}
+
+langutil::DebugData::ConstPtr reattachSemanticDebugData(
+	langutil::DebugData::ConstPtr const& _debugData,
+	SemanticDebugDataTable const& _table
+)
+{
+	if (!_debugData)
+		return nullptr;
+
+	auto semanticDebugData = _table.find(_debugData->astID);
+	if (!semanticDebugData)
+		return _debugData;
+
+	return langutil::DebugData::create(
+		_debugData->nativeLocation,
+		_debugData->originLocation,
+		_debugData->astID,
+		std::move(semanticDebugData)
+	);
+}
+
+void reattachSemanticDebugData(langutil::DebugData::ConstPtr& _debugData, SemanticDebugDataTable const& _table)
+{
+	_debugData = reattachSemanticDebugData(static_cast<langutil::DebugData::ConstPtr const&>(_debugData), _table);
+}
+
+void reattachSemanticDebugData(NameWithDebugData& _name, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_name.debugData, _table);
+}
+
+void reattachSemanticDebugData(Literal& _literal, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(Identifier& _identifier, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(BuiltinName& _builtin, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(FunctionName& _functionName, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(Expression& _expression, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(Case& _case, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(Statement& _statement, SemanticDebugDataTable const& _table);
+void reattachSemanticDebugData(Block& _block, SemanticDebugDataTable const& _table);
+
+template <typename T>
+void reattachSemanticDebugData(std::vector<T>& _nodes, SemanticDebugDataTable const& _table)
+{
+	for (auto& node: _nodes)
+		reattachSemanticDebugData(node, _table);
+}
+
+template <typename T>
+void reattachSemanticDebugData(std::unique_ptr<T>& _node, SemanticDebugDataTable const& _table)
+{
+	if (_node)
+		reattachSemanticDebugData(*_node, _table);
+}
+
+void reattachSemanticDebugData(Literal& _literal, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_literal.debugData, _table);
+}
+
+void reattachSemanticDebugData(Identifier& _identifier, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_identifier.debugData, _table);
+}
+
+void reattachSemanticDebugData(BuiltinName& _builtin, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_builtin.debugData, _table);
+}
+
+void reattachSemanticDebugData(FunctionName& _functionName, SemanticDebugDataTable const& _table)
+{
+	std::visit([&](auto& node) { reattachSemanticDebugData(node, _table); }, _functionName);
+}
+
+void reattachSemanticDebugData(FunctionCall& _call, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_call.debugData, _table);
+	reattachSemanticDebugData(_call.functionName, _table);
+	reattachSemanticDebugData(_call.arguments, _table);
+}
+
+void reattachSemanticDebugData(Expression& _expression, SemanticDebugDataTable const& _table)
+{
+	std::visit([&](auto& node) { reattachSemanticDebugData(node, _table); }, _expression);
+}
+
+void reattachSemanticDebugData(ExpressionStatement& _statement, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_statement.debugData, _table);
+	reattachSemanticDebugData(_statement.expression, _table);
+}
+
+void reattachSemanticDebugData(Assignment& _assignment, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_assignment.debugData, _table);
+	reattachSemanticDebugData(_assignment.variableNames, _table);
+	reattachSemanticDebugData(_assignment.value, _table);
+}
+
+void reattachSemanticDebugData(VariableDeclaration& _varDecl, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_varDecl.debugData, _table);
+	reattachSemanticDebugData(_varDecl.variables, _table);
+	reattachSemanticDebugData(_varDecl.value, _table);
+}
+
+void reattachSemanticDebugData(FunctionDefinition& _function, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_function.debugData, _table);
+	reattachSemanticDebugData(_function.parameters, _table);
+	reattachSemanticDebugData(_function.returnVariables, _table);
+	reattachSemanticDebugData(_function.body, _table);
+}
+
+void reattachSemanticDebugData(If& _if, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_if.debugData, _table);
+	reattachSemanticDebugData(_if.condition, _table);
+	reattachSemanticDebugData(_if.body, _table);
+}
+
+void reattachSemanticDebugData(Case& _case, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_case.debugData, _table);
+	reattachSemanticDebugData(_case.value, _table);
+	reattachSemanticDebugData(_case.body, _table);
+}
+
+void reattachSemanticDebugData(Switch& _switch, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_switch.debugData, _table);
+	reattachSemanticDebugData(_switch.expression, _table);
+	reattachSemanticDebugData(_switch.cases, _table);
+}
+
+void reattachSemanticDebugData(ForLoop& _forLoop, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_forLoop.debugData, _table);
+	reattachSemanticDebugData(_forLoop.pre, _table);
+	reattachSemanticDebugData(_forLoop.condition, _table);
+	reattachSemanticDebugData(_forLoop.post, _table);
+	reattachSemanticDebugData(_forLoop.body, _table);
+}
+
+void reattachSemanticDebugData(Break& _break, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_break.debugData, _table);
+}
+
+void reattachSemanticDebugData(Continue& _continue, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_continue.debugData, _table);
+}
+
+void reattachSemanticDebugData(Leave& _leave, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_leave.debugData, _table);
+}
+
+void reattachSemanticDebugData(Statement& _statement, SemanticDebugDataTable const& _table)
+{
+	std::visit([&](auto& node) { reattachSemanticDebugData(node, _table); }, _statement);
+}
+
+void reattachSemanticDebugData(Block& _block, SemanticDebugDataTable const& _table)
+{
+	reattachSemanticDebugData(_block.debugData, _table);
+	reattachSemanticDebugData(_block.statements, _table);
+}
+
+void reattachSemanticDebugData(Object& _object, SemanticDebugDataTable const& _table)
+{
+	if (_object.hasCode())
+	{
+		Block root = ASTCopier{}.translate(_object.code()->root());
+		reattachSemanticDebugData(root, _table);
+		_object.setCode(std::make_shared<AST>(*_object.dialect(), std::move(root)), _object.analysisInfo);
+	}
+
+	for (auto& subNode: _object.subObjects)
+		if (auto* subObject = dynamic_cast<Object*>(subNode.get()))
+			reattachSemanticDebugData(*subObject, _table);
+}
+
+}
 
 CharStream const& YulStack::charStream(std::string const& _sourceName) const
 {
@@ -204,6 +555,8 @@ void YulStack::reparse()
 	// NOTE: it is important for the source printed here to exactly match what the compiler will
 	// eventually output to the user. In particular, debug info must be exactly the same.
 	// Otherwise source locations will be off.
+	SemanticDebugDataTable semanticDebugData;
+	collectSemanticDebugData(semanticDebugData, *m_parserResult);
 	std::string source = print();
 
 	YulStack cleanStack(
@@ -223,6 +576,8 @@ void YulStack::reparse()
 
 	m_stackState = AnalysisSuccessful;
 	m_parserResult = std::move(cleanStack.m_parserResult);
+	if (!semanticDebugData.empty())
+		reattachSemanticDebugData(*m_parserResult, semanticDebugData);
 
 	// NOTE: We keep the char stream, and errors, even though they no longer match the object,
 	// because it's the original source that matters to the user. Optimized code may have different
