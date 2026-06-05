@@ -27,18 +27,23 @@ Overview
 
 The internal ETHDebug metadata flow is:
 
-1. Solidity analysis assigns stable AST IDs and type information to declarations.
+1. Solidity analysis assigns AST IDs and type information to declarations. AST
+   IDs are stable within a single compilation and are the internal join key used
+   by this metadata pipeline.
 2. The IR generator prints AST ID comments into generated Yul when AST ID debug
-   info is enabled.
+   info is enabled. Semantic metadata reattachment relies on those comments
+   being present at Yul parse/reparse boundaries.
 3. The compiler builds a side table keyed by Solidity AST ID.
 4. Generated Yul is parsed and analyzed into a ``YulStack``.
-5. Semantic metadata is attached to Yul ``DebugData`` objects by matching the
-   AST ID in each Yul node's debug data.
+5. Semantic metadata is attached to Yul ``DebugData`` objects when the AST ID
+   in the Yul node's debug data has an entry in the side table.
 6. If the Yul optimizer reparses optimized IR, semantic metadata is collected
    before reparse and reattached afterward by AST ID.
 
 The AST ID is the join key. It allows semantic information from the Solidity AST
 to survive the text-based Yul print/parse boundary.
+The side table itself is not serialized; the serialized part that crosses the
+Yul text boundary is the AST ID comment in the Yul source.
 
 Core Structures
 ===============
@@ -80,6 +85,12 @@ Side Table
 This table is intentionally separate from the Yul AST because generated IR is
 still passed through textual Yul at multiple points. The table lets the compiler
 reattach semantic metadata whenever a Yul AST is reconstructed from text.
+It is an in-memory compiler data structure, not a public output format.
+
+The current table entries are keyed by lexical-scope AST IDs, such as function
+or modifier AST IDs. Variable declaration AST IDs are stored inside
+``SemanticDebugVariable`` records as declaration identities; they are not
+top-level keys in the table.
 
 The table is used in two places:
 
@@ -123,6 +134,8 @@ minimal internal carrier and first real producer:
 Local variables, state variables, storage pointers, memory pointers, calldata
 pointers, optimizer location updates, and the final mapping to public ETHDebug
 type and pointer schema objects are still future work.
+The current implementation does not yet add variable, type, or pointer entries
+to the public ETHDebug JSON output.
 
 Type and Pointer Mapping
 ========================
@@ -134,7 +147,7 @@ schema representation.
 Similarly, the current stack ``pointerID`` is an internal pointer into generated
 Yul stack slots. It is sufficient to connect Solidity declarations with their
 initial IR variables, but it still needs to be lowered into the public ETHDebug
-pointer model.
+pointer model. It is not a runtime stack depth.
 
 Future work should define:
 
@@ -155,6 +168,8 @@ The internal metadata plumbing is covered by focused tests:
   ID.
 * ``SemanticDebugDataTest`` checks that Solidity function variables produce
   semantic metadata with declaration IDs, type IDs, and initial stack locations.
+  It also checks that this function variable metadata can be attached to
+  generated Yul and survives the Yul reparse path.
 
 These tests deliberately target the internal model. Schema validation tests cover
 the public ETHDebug JSON output separately.
