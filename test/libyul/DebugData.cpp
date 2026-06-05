@@ -67,7 +67,6 @@ BOOST_AUTO_TEST_CASE(semantic_debug_data_survives_reparse_by_ast_id)
 
 	YulStack yulStack(
 		solidity::test::CommonOptions::get().evmVersion(),
-		solidity::test::CommonOptions::get().eofVersion(),
 		optimiserSettings,
 		DebugInfoSelection::All()
 	);
