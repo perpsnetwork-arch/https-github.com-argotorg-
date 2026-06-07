@@ -180,6 +180,28 @@ Future work should define:
   locations,
 * schema-validated emission of the resulting type and pointer entities.
 
+Optimizer Update Rules
+======================
+
+The first implemented optimizer rule is conservative and runs across the Yul
+text reparse boundary:
+
+* semantic metadata is collected before reparse and reattached afterward by AST
+  ID,
+* surviving Yul variable names are collected from the reparsed Yul AST,
+* stack-backed semantic variables keep their locations if all referenced stack
+  slots still exist,
+* stack-backed semantic variables become ``OptimizedOut`` if any referenced
+  stack slot no longer exists.
+
+This avoids reporting stale stack locations after an optimizer pass removes the
+generated Yul variables that originally held a Solidity value.
+
+The current rule does not yet infer new locations. If an optimizer pass renames,
+splits, merges, inlines, or rematerializes a value, the compiler must eventually
+provide an explicit debug-location update. Until those mappings exist, losing the
+old stack slot is treated as ``OptimizedOut`` rather than guessed.
+
 Testing
 ========
 
@@ -188,7 +210,7 @@ The internal metadata plumbing is covered by focused tests:
 * ``DebugDataTest`` checks that ``DebugData`` can carry semantic metadata and
   that the AST-ID side table resolves it.
 * ``YulDebugDataTest`` checks that semantic metadata survives Yul reparse by AST
-  ID.
+  ID and that missing stack locations are marked ``OptimizedOut``.
 * ``SemanticDebugDataTest`` checks that Solidity function variables produce
   semantic metadata with declaration IDs, type IDs, ETHDebug-oriented type
   descriptors, initial stack locations, and ETHDebug-oriented pointer

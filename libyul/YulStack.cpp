@@ -30,6 +30,7 @@
 #include <libyul/backends/evm/EVMObjectCompiler.h>
 #include <libyul/ObjectParser.h>
 #include <libyul/optimiser/Semantics.h>
+#include <libyul/optimiser/ASTWalker.h>
 #include <libyul/optimiser/Suite.h>
 #include <libevmasm/Assembly.h>
 #include <libevmasm/Ethdebug.h>
@@ -39,7 +40,9 @@
 
 #include <boost/algorithm/string.hpp>
 
+#include <algorithm>
 #include <optional>
+#include <set>
 
 using namespace solidity;
 using namespace solidity::frontend;
@@ -49,6 +52,56 @@ using namespace solidity::util;
 
 namespace
 {
+
+class YulNameCollector: public ASTWalker
+{
+public:
+	using ASTWalker::operator();
+
+	void operator()(Identifier const& _identifier) override
+	{
+		names.insert(_identifier.name.str());
+	}
+
+	void operator()(VariableDeclaration const& _varDecl) override
+	{
+		insertNames(_varDecl.variables);
+		ASTWalker::operator()(_varDecl);
+	}
+
+	void operator()(FunctionDefinition const& _function) override
+	{
+		insertNames(_function.parameters);
+		insertNames(_function.returnVariables);
+		ASTWalker::operator()(_function);
+	}
+
+	std::set<std::string> names;
+
+private:
+	void insertNames(NameWithDebugDataList const& _names)
+	{
+		for (NameWithDebugData const& name: _names)
+			names.insert(name.name.str());
+	}
+};
+
+void collectYulNames(YulNameCollector& _collector, Object const& _object)
+{
+	if (_object.hasCode())
+		_collector(_object.code()->root());
+
+	for (auto const& subNode: _object.subObjects)
+		if (auto const* subObject = dynamic_cast<Object const*>(subNode.get()))
+			collectYulNames(_collector, *subObject);
+}
+
+std::set<std::string> collectYulNames(Object const& _object)
+{
+	YulNameCollector collector;
+	collectYulNames(collector, _object);
+	return std::move(collector.names);
+}
 
 void collectSemanticDebugData(SemanticDebugDataTable& _table, langutil::DebugData::ConstPtr const& _debugData)
 {
@@ -198,6 +251,81 @@ void collectSemanticDebugData(SemanticDebugDataTable& _table, Block const& _bloc
 {
 	collectSemanticDebugData(_table, _block.debugData);
 	collectSemanticDebugData(_table, _block.statements);
+}
+
+bool stackPointerSurvives(SemanticDebugPointer const& _pointer, std::set<std::string> const& _yulNames)
+{
+	if (_pointer.pointerClass == SemanticDebugPointer::Class::Region)
+	{
+		if (!_pointer.location || *_pointer.location != SemanticDebugPointer::Location::Stack || !_pointer.slot)
+			return true;
+		return _yulNames.count(*_pointer.slot) != 0;
+	}
+
+	if (_pointer.pointerClass == SemanticDebugPointer::Class::Group)
+		return std::all_of(
+			_pointer.group.begin(),
+			_pointer.group.end(),
+			[&](SemanticDebugPointer const& _part) { return stackPointerSurvives(_part, _yulNames); }
+		);
+
+	return true;
+}
+
+bool stackLocationSurvives(SemanticDebugVariable const& _variable, std::set<std::string> const& _yulNames)
+{
+	if (
+		!_variable.location ||
+		_variable.location->kind != SemanticDebugVariableLocation::Kind::Stack ||
+		!_variable.ethdebugPointer
+	)
+		return true;
+
+	return stackPointerSurvives(*_variable.ethdebugPointer, _yulNames);
+}
+
+SemanticDebugVariable optimizedOutVariable(SemanticDebugVariable _variable)
+{
+	_variable.location = SemanticDebugVariableLocation{
+		.kind = SemanticDebugVariableLocation::Kind::OptimizedOut,
+		.pointerID = std::nullopt
+	};
+	_variable.ethdebugPointer = std::nullopt;
+	return _variable;
+}
+
+SemanticDebugData::ConstPtr updateSemanticDebugDataLocations(
+	SemanticDebugData::ConstPtr const& _debugData,
+	std::set<std::string> const& _yulNames
+)
+{
+	if (!_debugData)
+		return nullptr;
+
+	SemanticDebugData result = *_debugData;
+	bool changed = false;
+	for (SemanticDebugVariable& variable: result.variableDefinitions)
+		if (!stackLocationSurvives(variable, _yulNames))
+		{
+			variable = optimizedOutVariable(std::move(variable));
+			changed = true;
+		}
+
+	if (!changed)
+		return _debugData;
+
+	return std::make_shared<SemanticDebugData const>(std::move(result));
+}
+
+SemanticDebugDataTable updateSemanticDebugDataLocations(
+	SemanticDebugDataTable const& _table,
+	std::set<std::string> const& _yulNames
+)
+{
+	SemanticDebugDataTable result;
+	for (auto const& [astID, debugData]: _table.entries())
+		result.set(astID, updateSemanticDebugDataLocations(debugData, _yulNames));
+	return result;
 }
 
 void collectSemanticDebugData(SemanticDebugDataTable& _table, Object const& _object)
@@ -572,7 +700,13 @@ void YulStack::reparse()
 	m_stackState = AnalysisSuccessful;
 	m_parserResult = std::move(cleanStack.m_parserResult);
 	if (!semanticDebugData.empty())
-		reattachSemanticDebugData(*m_parserResult, semanticDebugData);
+	{
+		SemanticDebugDataTable updatedSemanticDebugData = updateSemanticDebugDataLocations(
+			semanticDebugData,
+			collectYulNames(*m_parserResult)
+		);
+		reattachSemanticDebugData(*m_parserResult, updatedSemanticDebugData);
+	}
 
 	// NOTE: We keep the char stream, and errors, even though they no longer match the object,
 	// because it's the original source that matters to the user. Optimized code may have different

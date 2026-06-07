@@ -171,7 +171,8 @@ void checkFunctionVariableDebugData(
 	SemanticDebugData const& _data,
 	FunctionDefinition const& _function,
 	VariableDeclaration const& _parameter,
-	VariableDeclaration const& _returnVariable
+	VariableDeclaration const& _returnVariable,
+	bool _requireInitialStackLocations = true
 )
 {
 	BOOST_REQUIRE(_data.lexicalScopeID);
@@ -190,12 +191,15 @@ void checkFunctionVariableDebugData(
 	BOOST_CHECK(parameterDebugData.ethdebugType->kind == SemanticDebugType::Kind::Uint);
 	BOOST_REQUIRE(parameterDebugData.ethdebugType->bits);
 	BOOST_CHECK_EQUAL(*parameterDebugData.ethdebugType->bits, 256);
-	BOOST_REQUIRE(parameterDebugData.location);
-	BOOST_CHECK(parameterDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
-	BOOST_REQUIRE(parameterDebugData.location->pointerID);
-	BOOST_CHECK_EQUAL(*parameterDebugData.location->pointerID, stackPointer(_parameter));
-	BOOST_REQUIRE(parameterDebugData.ethdebugPointer);
-	checkStackPointer(*parameterDebugData.ethdebugPointer, "value", stackSlots(_parameter));
+	if (_requireInitialStackLocations)
+	{
+		BOOST_REQUIRE(parameterDebugData.location);
+		BOOST_CHECK(parameterDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
+		BOOST_REQUIRE(parameterDebugData.location->pointerID);
+		BOOST_CHECK_EQUAL(*parameterDebugData.location->pointerID, stackPointer(_parameter));
+		BOOST_REQUIRE(parameterDebugData.ethdebugPointer);
+		checkStackPointer(*parameterDebugData.ethdebugPointer, "value", stackSlots(_parameter));
+	}
 
 	SemanticDebugVariable const& returnDebugData = _data.variableDefinitions.at(1);
 	BOOST_CHECK_EQUAL(returnDebugData.name, "result");
@@ -208,12 +212,15 @@ void checkFunctionVariableDebugData(
 	BOOST_CHECK(returnDebugData.ethdebugType->kind == SemanticDebugType::Kind::Uint);
 	BOOST_REQUIRE(returnDebugData.ethdebugType->bits);
 	BOOST_CHECK_EQUAL(*returnDebugData.ethdebugType->bits, 256);
-	BOOST_REQUIRE(returnDebugData.location);
-	BOOST_CHECK(returnDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
-	BOOST_REQUIRE(returnDebugData.location->pointerID);
-	BOOST_CHECK_EQUAL(*returnDebugData.location->pointerID, stackPointer(_returnVariable));
-	BOOST_REQUIRE(returnDebugData.ethdebugPointer);
-	checkStackPointer(*returnDebugData.ethdebugPointer, "result", stackSlots(_returnVariable));
+	if (_requireInitialStackLocations)
+	{
+		BOOST_REQUIRE(returnDebugData.location);
+		BOOST_CHECK(returnDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
+		BOOST_REQUIRE(returnDebugData.location->pointerID);
+		BOOST_CHECK_EQUAL(*returnDebugData.location->pointerID, stackPointer(_returnVariable));
+		BOOST_REQUIRE(returnDebugData.ethdebugPointer);
+		checkStackPointer(*returnDebugData.ethdebugPointer, "result", stackSlots(_returnVariable));
+	}
 }
 
 }
@@ -443,8 +450,7 @@ BOOST_AUTO_TEST_CASE(function_variable_metadata_survives_generated_yul_reparse)
 
 	SemanticDebugData::ConstPtr reparsedData = findSemanticDebugData(*yulStack.parserResult(), function->id());
 	BOOST_REQUIRE(reparsedData);
-	BOOST_CHECK(reparsedData == attachedData);
-	checkFunctionVariableDebugData(*reparsedData, *function, parameter, returnVariable);
+	checkFunctionVariableDebugData(*reparsedData, *function, parameter, returnVariable, false);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

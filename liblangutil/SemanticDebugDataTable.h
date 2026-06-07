@@ -50,6 +50,11 @@ public:
 		return m_byASTID.empty();
 	}
 
+	std::map<int64_t, SemanticDebugData::ConstPtr> const& entries() const
+	{
+		return m_byASTID;
+	}
+
 private:
 	std::map<int64_t, SemanticDebugData::ConstPtr> m_byASTID;
 };
