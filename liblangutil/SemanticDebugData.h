@@ -47,12 +47,53 @@ struct SemanticDebugVariableLocation
 	std::optional<std::string> pointerID;
 };
 
+struct SemanticDebugType
+{
+	enum class Class
+	{
+		Elementary,
+		Complex,
+		Unknown
+	};
+
+	enum class Kind
+	{
+		Uint,
+		Int,
+		Ufixed,
+		Fixed,
+		Bool,
+		Bytes,
+		String,
+		Address,
+		Contract,
+		Enum,
+		Alias,
+		Tuple,
+		Array,
+		Mapping,
+		Struct,
+		Function,
+		Unknown
+	};
+
+	Class typeClass = Class::Unknown;
+	Kind kind = Kind::Unknown;
+	std::optional<unsigned> bits;
+	std::optional<unsigned> places;
+	std::optional<unsigned> bytes;
+	std::optional<std::string> dataLocation;
+	std::optional<bool> payable;
+	std::optional<bool> dynamic;
+};
+
 struct SemanticDebugVariable
 {
 	std::string name;
 	std::optional<int64_t> declarationAstID;
 	std::optional<SourceLocation> declarationLocation;
 	std::optional<std::string> typeID;
+	std::optional<SemanticDebugType> ethdebugType;
 	std::optional<SemanticDebugVariableLocation> location;
 };
 

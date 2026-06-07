@@ -24,6 +24,8 @@
 
 #include <liblangutil/SemanticDebugData.h>
 
+#include <libsolutil/Common.h>
+
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +37,130 @@ using namespace solidity::langutil;
 
 namespace
 {
+
+std::string dataLocationName(DataLocation _location)
+{
+	switch (_location)
+	{
+	case DataLocation::Storage:
+		return "storage";
+	case DataLocation::Transient:
+		return "transient";
+	case DataLocation::CallData:
+		return "calldata";
+	case DataLocation::Memory:
+		return "memory";
+	}
+	solAssert(false, "Invalid data location.");
+	return "";
+}
+
+SemanticDebugType semanticType(Type const& _type)
+{
+	SemanticDebugType result;
+
+	switch (_type.category())
+	{
+	case Type::Category::Address:
+	{
+		auto const& addressType = dynamic_cast<AddressType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = SemanticDebugType::Kind::Address;
+		result.payable = addressType.stateMutability() == StateMutability::Payable;
+		break;
+	}
+	case Type::Category::Integer:
+	{
+		auto const& integerType = dynamic_cast<IntegerType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = integerType.isSigned() ? SemanticDebugType::Kind::Int : SemanticDebugType::Kind::Uint;
+		result.bits = integerType.numBits();
+		break;
+	}
+	case Type::Category::FixedPoint:
+	{
+		auto const& fixedPointType = dynamic_cast<FixedPointType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = fixedPointType.isSigned() ? SemanticDebugType::Kind::Fixed : SemanticDebugType::Kind::Ufixed;
+		result.bits = fixedPointType.numBits();
+		result.places = fixedPointType.fractionalDigits();
+		break;
+	}
+	case Type::Category::Bool:
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = SemanticDebugType::Kind::Bool;
+		break;
+	case Type::Category::FixedBytes:
+	{
+		auto const& bytesType = dynamic_cast<FixedBytesType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = SemanticDebugType::Kind::Bytes;
+		result.bytes = bytesType.numBytes();
+		break;
+	}
+	case Type::Category::Array:
+	{
+		auto const& arrayType = dynamic_cast<ArrayType const&>(_type);
+		result.typeClass = arrayType.isByteArrayOrString() ?
+			SemanticDebugType::Class::Elementary :
+			SemanticDebugType::Class::Complex;
+		result.kind = arrayType.isString() ?
+			SemanticDebugType::Kind::String :
+			(arrayType.isByteArray() ? SemanticDebugType::Kind::Bytes : SemanticDebugType::Kind::Array);
+		result.dataLocation = dataLocationName(arrayType.location());
+		result.dynamic = arrayType.isDynamicallySized();
+		break;
+	}
+	case Type::Category::Contract:
+	{
+		auto const& contractType = dynamic_cast<ContractType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = SemanticDebugType::Kind::Contract;
+		result.payable = contractType.isPayable();
+		break;
+	}
+	case Type::Category::Struct:
+	{
+		auto const& structType = dynamic_cast<StructType const&>(_type);
+		result.typeClass = SemanticDebugType::Class::Complex;
+		result.kind = SemanticDebugType::Kind::Struct;
+		result.dataLocation = dataLocationName(structType.location());
+		break;
+	}
+	case Type::Category::Enum:
+		result.typeClass = SemanticDebugType::Class::Elementary;
+		result.kind = SemanticDebugType::Kind::Enum;
+		break;
+	case Type::Category::UserDefinedValueType:
+		result.typeClass = SemanticDebugType::Class::Complex;
+		result.kind = SemanticDebugType::Kind::Alias;
+		break;
+	case Type::Category::Tuple:
+		result.typeClass = SemanticDebugType::Class::Complex;
+		result.kind = SemanticDebugType::Kind::Tuple;
+		break;
+	case Type::Category::Mapping:
+		result.typeClass = SemanticDebugType::Class::Complex;
+		result.kind = SemanticDebugType::Kind::Mapping;
+		result.dataLocation = "storage";
+		break;
+	case Type::Category::Function:
+		result.typeClass = SemanticDebugType::Class::Unknown;
+		result.kind = SemanticDebugType::Kind::Function;
+		break;
+	case Type::Category::RationalNumber:
+	case Type::Category::StringLiteral:
+	case Type::Category::ArraySlice:
+	case Type::Category::TypeType:
+	case Type::Category::Modifier:
+	case Type::Category::Magic:
+	case Type::Category::Module:
+	case Type::Category::InaccessibleDynamic:
+		break;
+	}
+
+	return result;
+}
 
 std::optional<SemanticDebugVariableLocation> stackLocation(VariableDeclaration const& _variable)
 {
@@ -55,6 +181,14 @@ std::optional<std::string> typeID(VariableDeclaration const& _variable)
 	return _variable.annotation().type->identifier();
 }
 
+std::optional<SemanticDebugType> ethdebugType(VariableDeclaration const& _variable)
+{
+	if (!_variable.annotation().type)
+		return std::nullopt;
+
+	return semanticType(*_variable.annotation().type);
+}
+
 SemanticDebugVariable semanticVariable(VariableDeclaration const& _variable)
 {
 	return {
@@ -62,6 +196,7 @@ SemanticDebugVariable semanticVariable(VariableDeclaration const& _variable)
 		.declarationAstID = _variable.id(),
 		.declarationLocation = _variable.location(),
 		.typeID = typeID(_variable),
+		.ethdebugType = ethdebugType(_variable),
 		.location = stackLocation(_variable)
 	};
 }

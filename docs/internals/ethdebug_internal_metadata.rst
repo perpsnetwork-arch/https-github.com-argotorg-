@@ -69,6 +69,8 @@ Each ``SemanticDebugVariable`` contains:
 * ``declarationAstID``: AST ID of the Solidity declaration,
 * ``declarationLocation``: Solidity source location of the declaration,
 * ``typeID``: compiler-internal Solidity type identifier,
+* ``ethdebugType``: ETHDebug-oriented type descriptor derived from the Solidity
+  type,
 * ``location``: initial internal variable location.
 
 The variable location is represented by ``SemanticDebugVariableLocation``. The
@@ -113,6 +115,7 @@ For each variable it stores:
 * the declaration AST ID,
 * the declaration source location,
 * the compiler type identifier, for example ``t_uint256``,
+* an ETHDebug-oriented type descriptor, for example ``uint`` with ``bits = 256``,
 * the initial Yul stack slot name used by IR generation.
 
 The stack pointer is based on ``IRVariable`` and therefore matches the names used
@@ -129,6 +132,8 @@ minimal internal carrier and first real producer:
 * function parameters,
 * modifier parameters,
 * named function return variables,
+* ETHDebug-oriented type descriptors for elementary scalar types and basic
+  complex type categories,
 * initial stack locations.
 
 Local variables, state variables, storage pointers, memory pointers, calldata
@@ -143,6 +148,15 @@ Type and Pointer Mapping
 The current ``typeID`` is the compiler's existing internal type identifier. This
 is useful as a stable compiler-side key, but it is not the final ETHDebug type
 schema representation.
+
+The current ``ethdebugType`` descriptor is the first bridge from Solidity types
+to the public ETHDebug type vocabulary. It records whether the type is
+elementary, complex, or unknown, plus the ETHDebug kind. The first mapping covers
+``uint``/``int`` bit widths, ``fixed``/``ufixed`` bit widths and decimal places,
+``bool``, fixed and dynamic ``bytes``, ``string``, ``address`` payable-ness,
+contracts, enums, aliases, tuples, arrays, mappings, and structs. Complex
+descriptors do not yet recursively contain member, key, value, or element type
+wrappers.
 
 Similarly, the current stack ``pointerID`` is an internal pointer into generated
 Yul stack slots. It is sufficient to connect Solidity declarations with their
@@ -167,9 +181,10 @@ The internal metadata plumbing is covered by focused tests:
 * ``YulDebugDataTest`` checks that semantic metadata survives Yul reparse by AST
   ID.
 * ``SemanticDebugDataTest`` checks that Solidity function variables produce
-  semantic metadata with declaration IDs, type IDs, and initial stack locations.
-  It also checks that this function variable metadata can be attached to
-  generated Yul and survives the Yul reparse path.
+  semantic metadata with declaration IDs, type IDs, ETHDebug-oriented type
+  descriptors, and initial stack locations. It also checks that this function
+  variable metadata can be attached to generated Yul and survives the Yul reparse
+  path.
 
 These tests deliberately target the internal model. Schema validation tests cover
 the public ETHDebug JSON output separately.

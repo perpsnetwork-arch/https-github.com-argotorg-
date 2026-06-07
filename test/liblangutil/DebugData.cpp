@@ -22,6 +22,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace solidity::langutil::test
@@ -38,6 +39,16 @@ BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 			.declarationAstID = 23,
 			.declarationLocation = SourceLocation{1, 6, std::make_shared<std::string>("input.sol")},
 			.typeID = "type:uint256",
+			.ethdebugType = SemanticDebugType{
+				.typeClass = SemanticDebugType::Class::Elementary,
+				.kind = SemanticDebugType::Kind::Uint,
+				.bits = 256,
+				.places = std::nullopt,
+				.bytes = std::nullopt,
+				.dataLocation = std::nullopt,
+				.payable = std::nullopt,
+				.dynamic = std::nullopt
+			},
 			.location = SemanticDebugVariableLocation{
 				.kind = SemanticDebugVariableLocation::Kind::Stack,
 				.pointerID = "pointer:value"
@@ -59,6 +70,11 @@ BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 	BOOST_CHECK_EQUAL(debugData->semanticDebugData->variableDefinitions.front().name, "value");
 	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().typeID);
 	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().typeID, "type:uint256");
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugType);
+	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().ethdebugType->typeClass == SemanticDebugType::Class::Elementary);
+	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().ethdebugType->kind == SemanticDebugType::Kind::Uint);
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugType->bits);
+	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().ethdebugType->bits, 256);
 	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().location);
 	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().location->pointerID);

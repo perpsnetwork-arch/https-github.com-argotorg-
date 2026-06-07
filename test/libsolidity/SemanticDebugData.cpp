@@ -54,6 +54,15 @@ FunctionDefinition const* findFunction(ContractDefinition const& _contract, std:
 	return nullptr;
 }
 
+SemanticDebugVariable const* findVariableByName(SemanticDebugData const& _data, std::string_view _name)
+{
+	for (SemanticDebugVariable const& variable: _data.variableDefinitions)
+		if (variable.name == _name)
+			return &variable;
+
+	return nullptr;
+}
+
 SemanticDebugData::ConstPtr findSemanticDebugData(langutil::DebugData::ConstPtr const& _debugData, int64_t _astID)
 {
 	if (
@@ -130,6 +139,11 @@ void checkFunctionVariableDebugData(
 	BOOST_REQUIRE(parameterDebugData.declarationLocation);
 	BOOST_REQUIRE(parameterDebugData.typeID);
 	BOOST_CHECK_EQUAL(*parameterDebugData.typeID, "t_uint256");
+	BOOST_REQUIRE(parameterDebugData.ethdebugType);
+	BOOST_CHECK(parameterDebugData.ethdebugType->typeClass == SemanticDebugType::Class::Elementary);
+	BOOST_CHECK(parameterDebugData.ethdebugType->kind == SemanticDebugType::Kind::Uint);
+	BOOST_REQUIRE(parameterDebugData.ethdebugType->bits);
+	BOOST_CHECK_EQUAL(*parameterDebugData.ethdebugType->bits, 256);
 	BOOST_REQUIRE(parameterDebugData.location);
 	BOOST_CHECK(parameterDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(parameterDebugData.location->pointerID);
@@ -141,6 +155,11 @@ void checkFunctionVariableDebugData(
 	BOOST_CHECK_EQUAL(*returnDebugData.declarationAstID, _returnVariable.id());
 	BOOST_REQUIRE(returnDebugData.typeID);
 	BOOST_CHECK_EQUAL(*returnDebugData.typeID, "t_uint256");
+	BOOST_REQUIRE(returnDebugData.ethdebugType);
+	BOOST_CHECK(returnDebugData.ethdebugType->typeClass == SemanticDebugType::Class::Elementary);
+	BOOST_CHECK(returnDebugData.ethdebugType->kind == SemanticDebugType::Kind::Uint);
+	BOOST_REQUIRE(returnDebugData.ethdebugType->bits);
+	BOOST_CHECK_EQUAL(*returnDebugData.ethdebugType->bits, 256);
 	BOOST_REQUIRE(returnDebugData.location);
 	BOOST_CHECK(returnDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(returnDebugData.location->pointerID);
@@ -188,6 +207,102 @@ BOOST_AUTO_TEST_CASE(function_parameters_and_return_variables)
 	SemanticDebugData::ConstPtr data = table.find(function->id());
 	BOOST_REQUIRE(data);
 	checkFunctionVariableDebugData(*data, *function, parameter, returnVariable);
+}
+
+BOOST_AUTO_TEST_CASE(function_variables_include_ethdebug_type_descriptors)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract C {
+			function f(
+				uint256 amount,
+				int128 signedAmount,
+				bool enabled,
+				bytes16 tag,
+				bytes memory payload,
+				string memory label,
+				uint256[] memory values,
+				address payable recipient
+			) public pure returns (bool ok) {
+				ok = enabled;
+			}
+		}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* contract = retrieveContractByName(compiler().ast(""), "C");
+	BOOST_REQUIRE(contract);
+	FunctionDefinition const* function = findFunction(*contract, "f");
+	BOOST_REQUIRE(function);
+
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*contract);
+	SemanticDebugData::ConstPtr data = table.find(function->id());
+	BOOST_REQUIRE(data);
+	BOOST_REQUIRE_EQUAL(data->variableDefinitions.size(), 9);
+
+	SemanticDebugVariable const* amount = findVariableByName(*data, "amount");
+	BOOST_REQUIRE(amount);
+	BOOST_REQUIRE(amount->ethdebugType);
+	BOOST_CHECK(amount->ethdebugType->typeClass == SemanticDebugType::Class::Elementary);
+	BOOST_CHECK(amount->ethdebugType->kind == SemanticDebugType::Kind::Uint);
+	BOOST_REQUIRE(amount->ethdebugType->bits);
+	BOOST_CHECK_EQUAL(*amount->ethdebugType->bits, 256);
+
+	SemanticDebugVariable const* signedAmount = findVariableByName(*data, "signedAmount");
+	BOOST_REQUIRE(signedAmount);
+	BOOST_REQUIRE(signedAmount->ethdebugType);
+	BOOST_CHECK(signedAmount->ethdebugType->kind == SemanticDebugType::Kind::Int);
+	BOOST_REQUIRE(signedAmount->ethdebugType->bits);
+	BOOST_CHECK_EQUAL(*signedAmount->ethdebugType->bits, 128);
+
+	SemanticDebugVariable const* enabled = findVariableByName(*data, "enabled");
+	BOOST_REQUIRE(enabled);
+	BOOST_REQUIRE(enabled->ethdebugType);
+	BOOST_CHECK(enabled->ethdebugType->kind == SemanticDebugType::Kind::Bool);
+
+	SemanticDebugVariable const* tag = findVariableByName(*data, "tag");
+	BOOST_REQUIRE(tag);
+	BOOST_REQUIRE(tag->ethdebugType);
+	BOOST_CHECK(tag->ethdebugType->kind == SemanticDebugType::Kind::Bytes);
+	BOOST_REQUIRE(tag->ethdebugType->bytes);
+	BOOST_CHECK_EQUAL(*tag->ethdebugType->bytes, 16);
+
+	SemanticDebugVariable const* payload = findVariableByName(*data, "payload");
+	BOOST_REQUIRE(payload);
+	BOOST_REQUIRE(payload->ethdebugType);
+	BOOST_CHECK(payload->ethdebugType->typeClass == SemanticDebugType::Class::Elementary);
+	BOOST_CHECK(payload->ethdebugType->kind == SemanticDebugType::Kind::Bytes);
+	BOOST_REQUIRE(payload->ethdebugType->dataLocation);
+	BOOST_CHECK_EQUAL(*payload->ethdebugType->dataLocation, "memory");
+	BOOST_REQUIRE(payload->ethdebugType->dynamic);
+	BOOST_CHECK(*payload->ethdebugType->dynamic);
+
+	SemanticDebugVariable const* label = findVariableByName(*data, "label");
+	BOOST_REQUIRE(label);
+	BOOST_REQUIRE(label->ethdebugType);
+	BOOST_CHECK(label->ethdebugType->kind == SemanticDebugType::Kind::String);
+	BOOST_REQUIRE(label->ethdebugType->dataLocation);
+	BOOST_CHECK_EQUAL(*label->ethdebugType->dataLocation, "memory");
+
+	SemanticDebugVariable const* values = findVariableByName(*data, "values");
+	BOOST_REQUIRE(values);
+	BOOST_REQUIRE(values->ethdebugType);
+	BOOST_CHECK(values->ethdebugType->typeClass == SemanticDebugType::Class::Complex);
+	BOOST_CHECK(values->ethdebugType->kind == SemanticDebugType::Kind::Array);
+	BOOST_REQUIRE(values->ethdebugType->dataLocation);
+	BOOST_CHECK_EQUAL(*values->ethdebugType->dataLocation, "memory");
+	BOOST_REQUIRE(values->ethdebugType->dynamic);
+	BOOST_CHECK(*values->ethdebugType->dynamic);
+
+	SemanticDebugVariable const* recipient = findVariableByName(*data, "recipient");
+	BOOST_REQUIRE(recipient);
+	BOOST_REQUIRE(recipient->ethdebugType);
+	BOOST_CHECK(recipient->ethdebugType->kind == SemanticDebugType::Kind::Address);
+	BOOST_REQUIRE(recipient->ethdebugType->payable);
+	BOOST_CHECK(*recipient->ethdebugType->payable);
+
+	SemanticDebugVariable const* ok = findVariableByName(*data, "ok");
+	BOOST_REQUIRE(ok);
+	BOOST_REQUIRE(ok->ethdebugType);
+	BOOST_CHECK(ok->ethdebugType->kind == SemanticDebugType::Kind::Bool);
 }
 
 BOOST_AUTO_TEST_CASE(function_variable_metadata_survives_generated_yul_reparse)
