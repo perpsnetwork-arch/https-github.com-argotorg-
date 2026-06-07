@@ -20,6 +20,7 @@
 #include <test/Common.h>
 
 #include <libsolidity/ast/AST.h>
+#include <libsolidity/codegen/ir/IRVariable.h>
 #include <libsolidity/codegen/ir/SemanticDebugDataBuilder.h>
 #include <libsolidity/interface/OptimiserSettings.h>
 
@@ -32,6 +33,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 using namespace solidity;
 using namespace solidity::frontend;
@@ -61,6 +64,49 @@ SemanticDebugVariable const* findVariableByName(SemanticDebugData const& _data, 
 			return &variable;
 
 	return nullptr;
+}
+
+std::vector<std::string> stackSlots(VariableDeclaration const& _variable)
+{
+	return IRVariable(_variable).stackSlots();
+}
+
+void checkStackPointer(
+	SemanticDebugPointer const& _pointer,
+	std::string_view _name,
+	std::vector<std::string> const& _stackSlots
+)
+{
+	BOOST_REQUIRE(!_stackSlots.empty());
+
+	if (_stackSlots.size() == 1)
+	{
+		BOOST_CHECK(_pointer.pointerClass == SemanticDebugPointer::Class::Region);
+		BOOST_REQUIRE(_pointer.location);
+		BOOST_CHECK(*_pointer.location == SemanticDebugPointer::Location::Stack);
+		BOOST_REQUIRE(_pointer.name);
+		BOOST_CHECK_EQUAL(*_pointer.name, std::string(_name));
+		BOOST_REQUIRE(_pointer.slot);
+		BOOST_CHECK_EQUAL(*_pointer.slot, _stackSlots.front());
+		BOOST_CHECK(_pointer.group.empty());
+		return;
+	}
+
+	BOOST_CHECK(_pointer.pointerClass == SemanticDebugPointer::Class::Group);
+	BOOST_REQUIRE(_pointer.name);
+	BOOST_CHECK_EQUAL(*_pointer.name, std::string(_name));
+	BOOST_REQUIRE_EQUAL(_pointer.group.size(), _stackSlots.size());
+	for (size_t slotIndex = 0; slotIndex < _stackSlots.size(); ++slotIndex)
+	{
+		SemanticDebugPointer const& stackPointer = _pointer.group.at(slotIndex);
+		BOOST_CHECK(stackPointer.pointerClass == SemanticDebugPointer::Class::Region);
+		BOOST_REQUIRE(stackPointer.location);
+		BOOST_CHECK(*stackPointer.location == SemanticDebugPointer::Location::Stack);
+		BOOST_REQUIRE(stackPointer.name);
+		BOOST_CHECK_EQUAL(*stackPointer.name, _stackSlots.at(slotIndex));
+		BOOST_REQUIRE(stackPointer.slot);
+		BOOST_CHECK_EQUAL(*stackPointer.slot, _stackSlots.at(slotIndex));
+	}
 }
 
 SemanticDebugData::ConstPtr findSemanticDebugData(langutil::DebugData::ConstPtr const& _debugData, int64_t _astID)
@@ -148,6 +194,8 @@ void checkFunctionVariableDebugData(
 	BOOST_CHECK(parameterDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(parameterDebugData.location->pointerID);
 	BOOST_CHECK_EQUAL(*parameterDebugData.location->pointerID, stackPointer(_parameter));
+	BOOST_REQUIRE(parameterDebugData.ethdebugPointer);
+	checkStackPointer(*parameterDebugData.ethdebugPointer, "value", stackSlots(_parameter));
 
 	SemanticDebugVariable const& returnDebugData = _data.variableDefinitions.at(1);
 	BOOST_CHECK_EQUAL(returnDebugData.name, "result");
@@ -164,6 +212,8 @@ void checkFunctionVariableDebugData(
 	BOOST_CHECK(returnDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(returnDebugData.location->pointerID);
 	BOOST_CHECK_EQUAL(*returnDebugData.location->pointerID, stackPointer(_returnVariable));
+	BOOST_REQUIRE(returnDebugData.ethdebugPointer);
+	checkStackPointer(*returnDebugData.ethdebugPointer, "result", stackSlots(_returnVariable));
 }
 
 }
@@ -303,6 +353,50 @@ BOOST_AUTO_TEST_CASE(function_variables_include_ethdebug_type_descriptors)
 	BOOST_REQUIRE(ok);
 	BOOST_REQUIRE(ok->ethdebugType);
 	BOOST_CHECK(ok->ethdebugType->kind == SemanticDebugType::Kind::Bool);
+}
+
+BOOST_AUTO_TEST_CASE(function_variables_include_ethdebug_pointer_descriptors)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract C {
+			function f(uint256 value, bytes calldata payload) external pure returns (uint256 result) {
+				result = value + payload.length;
+			}
+		}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* contract = retrieveContractByName(compiler().ast(""), "C");
+	BOOST_REQUIRE(contract);
+	FunctionDefinition const* function = findFunction(*contract, "f");
+	BOOST_REQUIRE(function);
+	BOOST_REQUIRE_EQUAL(function->parameters().size(), 2);
+	BOOST_REQUIRE_EQUAL(function->returnParameters().size(), 1);
+
+	VariableDeclaration const& value = *function->parameters().at(0);
+	VariableDeclaration const& payload = *function->parameters().at(1);
+	VariableDeclaration const& result = *function->returnParameters().front();
+
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*contract);
+	SemanticDebugData::ConstPtr data = table.find(function->id());
+	BOOST_REQUIRE(data);
+	BOOST_REQUIRE_EQUAL(data->variableDefinitions.size(), 3);
+
+	SemanticDebugVariable const* valueDebugData = findVariableByName(*data, "value");
+	BOOST_REQUIRE(valueDebugData);
+	BOOST_REQUIRE(valueDebugData->ethdebugPointer);
+	checkStackPointer(*valueDebugData->ethdebugPointer, "value", stackSlots(value));
+
+	std::vector<std::string> payloadStackSlots = stackSlots(payload);
+	BOOST_REQUIRE_GT(payloadStackSlots.size(), 1);
+	SemanticDebugVariable const* payloadDebugData = findVariableByName(*data, "payload");
+	BOOST_REQUIRE(payloadDebugData);
+	BOOST_REQUIRE(payloadDebugData->ethdebugPointer);
+	checkStackPointer(*payloadDebugData->ethdebugPointer, "payload", payloadStackSlots);
+
+	SemanticDebugVariable const* resultDebugData = findVariableByName(*data, "result");
+	BOOST_REQUIRE(resultDebugData);
+	BOOST_REQUIRE(resultDebugData->ethdebugPointer);
+	checkStackPointer(*resultDebugData->ethdebugPointer, "result", stackSlots(result));
 }
 
 BOOST_AUTO_TEST_CASE(function_variable_metadata_survives_generated_yul_reparse)

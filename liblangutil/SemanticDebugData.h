@@ -87,6 +87,36 @@ struct SemanticDebugType
 	std::optional<bool> dynamic;
 };
 
+struct SemanticDebugPointer
+{
+	enum class Class
+	{
+		Region,
+		Group,
+		Unknown
+	};
+
+	enum class Location
+	{
+		Stack,
+		Storage,
+		Transient,
+		Memory,
+		Calldata,
+		Returndata,
+		Code,
+		Unknown
+	};
+
+	Class pointerClass = Class::Unknown;
+	std::optional<Location> location;
+	std::optional<std::string> name;
+	std::optional<std::string> slot;
+	std::optional<std::string> offset;
+	std::optional<std::string> length;
+	std::vector<SemanticDebugPointer> group;
+};
+
 struct SemanticDebugVariable
 {
 	std::string name;
@@ -95,6 +125,7 @@ struct SemanticDebugVariable
 	std::optional<std::string> typeID;
 	std::optional<SemanticDebugType> ethdebugType;
 	std::optional<SemanticDebugVariableLocation> location;
+	std::optional<SemanticDebugPointer> ethdebugPointer;
 };
 
 struct SemanticDebugData

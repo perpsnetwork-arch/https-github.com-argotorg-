@@ -71,7 +71,9 @@ Each ``SemanticDebugVariable`` contains:
 * ``typeID``: compiler-internal Solidity type identifier,
 * ``ethdebugType``: ETHDebug-oriented type descriptor derived from the Solidity
   type,
-* ``location``: initial internal variable location.
+* ``location``: initial internal variable location,
+* ``ethdebugPointer``: ETHDebug-oriented pointer descriptor derived from the
+  initial internal location.
 
 The variable location is represented by ``SemanticDebugVariableLocation``. The
 location kind can describe stack, storage, transient storage, memory, calldata,
@@ -116,12 +118,16 @@ For each variable it stores:
 * the declaration source location,
 * the compiler type identifier, for example ``t_uint256``,
 * an ETHDebug-oriented type descriptor, for example ``uint`` with ``bits = 256``,
-* the initial Yul stack slot name used by IR generation.
+* the initial Yul stack slot name used by IR generation,
+* an ETHDebug-oriented stack pointer descriptor for the initial Yul stack slot or
+  slots.
 
 The stack pointer is based on ``IRVariable`` and therefore matches the names used
 by generated IR, such as ``var_value_42`` for a Solidity variable named
-``value`` with AST ID ``42``. Multi-slot variables use the comma-separated stack
-slot list produced by ``IRVariable``.
+``value`` with AST ID ``42``. Multi-slot variables use the stack slot list
+produced by ``IRVariable``. In the ETHDebug-oriented pointer descriptor, one-slot
+variables become stack region pointers and multi-slot variables become groups of
+stack region pointers.
 
 Current Scope
 =============
@@ -134,7 +140,7 @@ minimal internal carrier and first real producer:
 * named function return variables,
 * ETHDebug-oriented type descriptors for elementary scalar types and basic
   complex type categories,
-* initial stack locations.
+* initial stack locations and ETHDebug-oriented stack pointer descriptors.
 
 Local variables, state variables, storage pointers, memory pointers, calldata
 pointers, optimizer location updates, and the final mapping to public ETHDebug
@@ -159,14 +165,17 @@ descriptors do not yet recursively contain member, key, value, or element type
 wrappers.
 
 Similarly, the current stack ``pointerID`` is an internal pointer into generated
-Yul stack slots. It is sufficient to connect Solidity declarations with their
-initial IR variables, but it still needs to be lowered into the public ETHDebug
-pointer model. It is not a runtime stack depth.
+Yul stack slots. The current ``ethdebugPointer`` descriptor is the first bridge
+from these internal locations to the public ETHDebug pointer vocabulary. It
+records stack region pointers for one-slot variables and pointer groups for
+multi-slot variables. The stack slot expression is still the generated Yul
+variable name, not a runtime stack depth.
 
 Future work should define:
 
 * Solidity type to ETHDebug type mapping,
-* Solidity/Yul variable location to ETHDebug pointer mapping,
+* storage, memory, calldata, transient, immutable, constant, and optimized-out
+  variable location to ETHDebug pointer mapping,
 * optimizer rules for updating, splitting, merging, or removing variable
   locations,
 * schema-validated emission of the resulting type and pointer entities.
@@ -182,9 +191,9 @@ The internal metadata plumbing is covered by focused tests:
   ID.
 * ``SemanticDebugDataTest`` checks that Solidity function variables produce
   semantic metadata with declaration IDs, type IDs, ETHDebug-oriented type
-  descriptors, and initial stack locations. It also checks that this function
-  variable metadata can be attached to generated Yul and survives the Yul reparse
-  path.
+  descriptors, initial stack locations, and ETHDebug-oriented pointer
+  descriptors. It also checks that this function variable metadata can be
+  attached to generated Yul and survives the Yul reparse path.
 
 These tests deliberately target the internal model. Schema validation tests cover
 the public ETHDebug JSON output separately.

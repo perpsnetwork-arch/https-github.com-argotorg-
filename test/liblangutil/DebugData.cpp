@@ -32,6 +32,12 @@ BOOST_AUTO_TEST_SUITE(DebugDataTest)
 
 BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 {
+	SemanticDebugPointer ethdebugPointer;
+	ethdebugPointer.pointerClass = SemanticDebugPointer::Class::Region;
+	ethdebugPointer.location = SemanticDebugPointer::Location::Stack;
+	ethdebugPointer.name = "value";
+	ethdebugPointer.slot = "pointer:value";
+
 	auto semanticDebugData = std::make_shared<SemanticDebugData const>(SemanticDebugData{
 		.lexicalScopeID = 17,
 		.variableDefinitions = {{
@@ -52,7 +58,8 @@ BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 			.location = SemanticDebugVariableLocation{
 				.kind = SemanticDebugVariableLocation::Kind::Stack,
 				.pointerID = "pointer:value"
-			}
+			},
+			.ethdebugPointer = ethdebugPointer
 		}}
 	});
 
@@ -79,6 +86,14 @@ BOOST_AUTO_TEST_CASE(carries_semantic_debug_data)
 	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().location->kind == SemanticDebugVariableLocation::Kind::Stack);
 	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().location->pointerID);
 	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().location->pointerID, "pointer:value");
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer);
+	BOOST_CHECK(debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->pointerClass == SemanticDebugPointer::Class::Region);
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->location);
+	BOOST_CHECK(*debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->location == SemanticDebugPointer::Location::Stack);
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->name);
+	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->name, "value");
+	BOOST_REQUIRE(debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->slot);
+	BOOST_CHECK_EQUAL(*debugData->semanticDebugData->variableDefinitions.front().ethdebugPointer->slot, "pointer:value");
 }
 
 BOOST_AUTO_TEST_CASE(semantic_debug_data_table_uses_ast_id)

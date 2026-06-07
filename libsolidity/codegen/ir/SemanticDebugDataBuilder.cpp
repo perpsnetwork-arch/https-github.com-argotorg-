@@ -162,6 +162,16 @@ SemanticDebugType semanticType(Type const& _type)
 	return result;
 }
 
+SemanticDebugPointer stackRegionPointer(std::string _name, std::string _slot)
+{
+	SemanticDebugPointer result;
+	result.pointerClass = SemanticDebugPointer::Class::Region;
+	result.location = SemanticDebugPointer::Location::Stack;
+	result.name = std::move(_name);
+	result.slot = std::move(_slot);
+	return result;
+}
+
 std::optional<SemanticDebugVariableLocation> stackLocation(VariableDeclaration const& _variable)
 {
 	if (!_variable.annotation().type)
@@ -171,6 +181,26 @@ std::optional<SemanticDebugVariableLocation> stackLocation(VariableDeclaration c
 		.kind = SemanticDebugVariableLocation::Kind::Stack,
 		.pointerID = IRVariable(_variable).commaSeparatedList()
 	};
+}
+
+std::optional<SemanticDebugPointer> stackPointer(VariableDeclaration const& _variable)
+{
+	if (!_variable.annotation().type)
+		return std::nullopt;
+
+	std::vector<std::string> stackSlots = IRVariable(_variable).stackSlots();
+	if (stackSlots.empty())
+		return std::nullopt;
+
+	if (stackSlots.size() == 1)
+		return stackRegionPointer(_variable.name(), stackSlots.front());
+
+	SemanticDebugPointer result;
+	result.pointerClass = SemanticDebugPointer::Class::Group;
+	result.name = _variable.name();
+	for (std::string& stackSlot: stackSlots)
+		result.group.emplace_back(stackRegionPointer(stackSlot, stackSlot));
+	return result;
 }
 
 std::optional<std::string> typeID(VariableDeclaration const& _variable)
@@ -197,7 +227,8 @@ SemanticDebugVariable semanticVariable(VariableDeclaration const& _variable)
 		.declarationLocation = _variable.location(),
 		.typeID = typeID(_variable),
 		.ethdebugType = ethdebugType(_variable),
-		.location = stackLocation(_variable)
+		.location = stackLocation(_variable),
+		.ethdebugPointer = stackPointer(_variable)
 	};
 }
 
