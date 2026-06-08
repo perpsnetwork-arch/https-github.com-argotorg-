@@ -22,6 +22,8 @@
 
 #include <libyul/optimiser/SSAValueTracker.h>
 
+#include <liblangutil/Exceptions.h>
+
 #include <libyul/AST.h>
 
 using namespace solidity;
@@ -35,6 +37,11 @@ void SSAValueTracker::operator()(Assignment const& _assignment)
 
 void SSAValueTracker::operator()(FunctionDefinition const& _funDef)
 {
+	solAssert(!m_values.contains(_funDef.name), "SSAValueTracker requires Disambiguator to run first");
+
+	for (auto const& param: _funDef.parameters)
+		m_values[param.name] = nullptr;
+
 	for (auto const& var: _funDef.returnVariables)
 		setValue(var.name, nullptr);
 	ASTWalker::operator()(_funDef);
@@ -47,6 +54,45 @@ void SSAValueTracker::operator()(VariableDeclaration const& _varDecl)
 			setValue(var.name, nullptr);
 	else if (_varDecl.variables.size() == 1)
 		setValue(_varDecl.variables.front().name, _varDecl.value.get());
+}
+
+bool SSAValueTracker::isSSAWithDependencies(Expression const* _expression) const
+{
+	if (_expression == nullptr)
+		return true;
+
+	// Check cache first
+	auto cacheIt = m_isSSACache.find(_expression);
+	if (cacheIt != m_isSSACache.end())
+		return cacheIt->second;
+
+	bool result;
+	if (auto const* functionCall = std::get_if<FunctionCall>(_expression))
+	{
+		result = true;
+		for (auto const& argument: functionCall->arguments)
+			if (!isSSAWithDependencies(&argument))
+			{
+				result = false;
+				break;
+			}
+	}
+	else if (auto const* identifier = std::get_if<Identifier>(_expression))
+	{
+		auto const it = m_values.find(identifier->name);
+		if (it == m_values.end())
+			result = false;
+		else
+			result = isSSAWithDependencies(it->second);
+	}
+	else
+	{
+		solAssert(std::holds_alternative<Literal>(*_expression), "Impossible expression type");
+		result = true;
+	}
+
+	m_isSSACache[_expression] = result;
+	return result;
 }
 
 std::set<YulName> SSAValueTracker::ssaVariables(Block const& _ast)
