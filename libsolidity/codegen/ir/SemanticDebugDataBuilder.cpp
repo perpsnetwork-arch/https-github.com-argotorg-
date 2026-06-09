@@ -25,6 +25,7 @@
 #include <liblangutil/SemanticDebugData.h>
 
 #include <libsolutil/Common.h>
+#include <libsolutil/Numeric.h>
 
 #include <memory>
 #include <optional>
@@ -172,6 +173,16 @@ SemanticDebugPointer stackRegionPointer(std::string _name, std::string _slot)
 	return result;
 }
 
+std::string pointerExpression(u256 const& _value)
+{
+	return toCompactHexWithPrefix(_value);
+}
+
+std::string storagePointerID(ContractDefinition const& _contract, VariableDeclaration const& _variable)
+{
+	return "storage_" + std::to_string(_contract.id()) + "_" + std::to_string(_variable.id());
+}
+
 std::optional<SemanticDebugVariableLocation> stackLocation(VariableDeclaration const& _variable)
 {
 	if (!_variable.annotation().type)
@@ -203,6 +214,32 @@ std::optional<SemanticDebugPointer> stackPointer(VariableDeclaration const& _var
 	return result;
 }
 
+SemanticDebugVariableLocation storageLocation(ContractDefinition const& _contract, VariableDeclaration const& _variable)
+{
+	return {
+		.kind = SemanticDebugVariableLocation::Kind::Storage,
+		.pointerID = storagePointerID(_contract, _variable)
+	};
+}
+
+SemanticDebugPointer storagePointer(VariableDeclaration const& _variable, u256 const& _slot, unsigned _offset)
+{
+	solAssert(_variable.annotation().type, "Storage variable type expected.");
+	Type const& type = *_variable.annotation().type;
+	u256 const byteLength = u256(type.storageBytes()) * type.storageSize();
+
+	SemanticDebugPointer result;
+	result.pointerClass = SemanticDebugPointer::Class::Region;
+	result.location = SemanticDebugPointer::Location::Storage;
+	result.name = _variable.name();
+	result.slot = pointerExpression(_slot);
+	if (_offset != 0)
+		result.offset = pointerExpression(u256(_offset));
+	if (_offset != 0 || byteLength != 32)
+		result.length = pointerExpression(byteLength);
+	return result;
+}
+
 std::optional<std::string> typeID(VariableDeclaration const& _variable)
 {
 	if (!_variable.annotation().type)
@@ -219,7 +256,7 @@ std::optional<SemanticDebugType> ethdebugType(VariableDeclaration const& _variab
 	return semanticType(*_variable.annotation().type);
 }
 
-SemanticDebugVariable semanticVariable(VariableDeclaration const& _variable)
+SemanticDebugVariable baseSemanticVariable(VariableDeclaration const& _variable)
 {
 	return {
 		.name = _variable.name(),
@@ -227,9 +264,30 @@ SemanticDebugVariable semanticVariable(VariableDeclaration const& _variable)
 		.declarationLocation = _variable.location(),
 		.typeID = typeID(_variable),
 		.ethdebugType = ethdebugType(_variable),
-		.location = stackLocation(_variable),
-		.ethdebugPointer = stackPointer(_variable)
+		.location = std::nullopt,
+		.ethdebugPointer = std::nullopt
 	};
+}
+
+SemanticDebugVariable stackSemanticVariable(VariableDeclaration const& _variable)
+{
+	SemanticDebugVariable result = baseSemanticVariable(_variable);
+	result.location = stackLocation(_variable);
+	result.ethdebugPointer = stackPointer(_variable);
+	return result;
+}
+
+SemanticDebugVariable storageSemanticVariable(
+	ContractDefinition const& _contract,
+	VariableDeclaration const& _variable,
+	u256 const& _slot,
+	unsigned _offset
+)
+{
+	SemanticDebugVariable result = baseSemanticVariable(_variable);
+	result.location = storageLocation(_contract, _variable);
+	result.ethdebugPointer = storagePointer(_variable, _slot, _offset);
+	return result;
 }
 
 void appendVariables(
@@ -239,7 +297,7 @@ void appendVariables(
 {
 	for (ASTPointer<VariableDeclaration> const& declaration: _declarations)
 		if (!declaration->name().empty())
-			_variables.emplace_back(semanticVariable(*declaration));
+			_variables.emplace_back(stackSemanticVariable(*declaration));
 }
 
 template <typename Callable>
@@ -258,11 +316,34 @@ void addCallable(SemanticDebugDataTable& _table, Callable const& _callable)
 	}));
 }
 
+void addStorageVariables(SemanticDebugDataTable& _table, ContractDefinition const& _contract)
+{
+	auto const* typeType = dynamic_cast<TypeType const*>(_contract.type());
+	solAssert(typeType, "Contract TypeType expected.");
+	auto const* contractType = dynamic_cast<ContractType const*>(typeType->actualType());
+	solAssert(contractType, "Contract type expected.");
+
+	std::vector<SemanticDebugVariable> variables;
+	for (auto const& [variable, slot, offset]: contractType->linearizedStateVariables(DataLocation::Storage))
+		if (!variable->name().empty())
+			variables.emplace_back(storageSemanticVariable(_contract, *variable, slot, offset));
+
+	if (variables.empty())
+		return;
+
+	_table.set(_contract.id(), std::make_shared<SemanticDebugData const>(SemanticDebugData{
+		.lexicalScopeID = _contract.id(),
+		.variableDefinitions = std::move(variables)
+	}));
+}
+
 }
 
 SemanticDebugDataTable solidity::frontend::buildSemanticDebugDataTable(ContractDefinition const& _contract)
 {
 	SemanticDebugDataTable table;
+
+	addStorageVariables(table, _contract);
 
 	for (FunctionDefinition const* function: _contract.definedFunctions())
 		addCallable(table, *function);

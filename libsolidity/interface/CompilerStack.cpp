@@ -190,6 +190,66 @@ static void collectEthdebugTypes(Json& _types, langutil::SemanticDebugDataTable 
 	}
 }
 
+static std::optional<Json> ethdebugStoragePointer(langutil::SemanticDebugPointer const& _pointer)
+{
+	if (
+		_pointer.pointerClass != langutil::SemanticDebugPointer::Class::Region ||
+		!_pointer.location ||
+		*_pointer.location != langutil::SemanticDebugPointer::Location::Storage ||
+		!_pointer.slot
+	)
+		return std::nullopt;
+
+	Json result = Json::object();
+	if (_pointer.name)
+		result["name"] = *_pointer.name;
+	result["location"] = "storage";
+	result["slot"] = *_pointer.slot;
+	if (_pointer.offset)
+		result["offset"] = *_pointer.offset;
+	if (_pointer.length)
+		result["length"] = *_pointer.length;
+	return result;
+}
+
+static void collectEthdebugPointers(Json& _pointers, langutil::SemanticDebugDataTable const& _semanticDebugData)
+{
+	for (auto const& entry: _semanticDebugData.entries())
+	{
+		auto const& debugData = entry.second;
+		if (!debugData)
+			continue;
+
+		for (langutil::SemanticDebugVariable const& variable: debugData->variableDefinitions)
+		{
+			if (
+				!variable.location ||
+				variable.location->kind != langutil::SemanticDebugVariableLocation::Kind::Storage ||
+				!variable.location->pointerID ||
+				!variable.ethdebugPointer ||
+				_pointers.contains(*variable.location->pointerID)
+			)
+				continue;
+
+			if (std::optional<Json> pointer = ethdebugStoragePointer(*variable.ethdebugPointer))
+				_pointers[*variable.location->pointerID] = Json{
+					{"expect", Json::array()},
+					{"for", std::move(*pointer)}
+				};
+		}
+	}
+}
+
+static void collectEthdebugResources(
+	Json& _types,
+	Json& _pointers,
+	langutil::SemanticDebugDataTable const& _semanticDebugData
+)
+{
+	collectEthdebugTypes(_types, _semanticDebugData);
+	collectEthdebugPointers(_pointers, _semanticDebugData);
+}
+
 CompilerStack::CompilerStack(ReadCallback::Callback _readFile):
 	m_readFile{std::move(_readFile)},
 	m_objectOptimizer(std::make_shared<yul::ObjectOptimizer>()),
@@ -1301,6 +1361,7 @@ Json CompilerStack::ethdebug() const
 {
 	solAssert(m_stackState >= AnalysisSuccessful, "Analysis was not successful.");
 	Json types = Json::object();
+	Json pointers = Json::object();
 	for (auto const& contractEntry: m_contracts)
 	{
 		Contract const& compiledContract = contractEntry.second;
@@ -1308,12 +1369,12 @@ Json CompilerStack::ethdebug() const
 			continue;
 
 		if (compiledContract.yulSemanticDebugData)
-			collectEthdebugTypes(types, *compiledContract.yulSemanticDebugData);
+			collectEthdebugResources(types, pointers, *compiledContract.yulSemanticDebugData);
 		else
-			collectEthdebugTypes(types, buildSemanticDebugDataTable(*compiledContract.contract));
+			collectEthdebugResources(types, pointers, buildSemanticDebugDataTable(*compiledContract.contract));
 	}
 
-	return evmasm::ethdebug::resources(ethdebugSources(), VersionString, std::move(types));
+	return evmasm::ethdebug::resources(ethdebugSources(), VersionString, std::move(types), std::move(pointers));
 }
 
 Json CompilerStack::ethdebugCompilation() const

@@ -77,8 +77,9 @@ Each ``SemanticDebugVariable`` contains:
 
 The variable location is represented by ``SemanticDebugVariableLocation``. The
 location kind can describe stack, storage, transient storage, memory, calldata,
-immutable, constant, or optimized-out values. The current first implementation
-populates stack locations for function parameters and named return variables.
+immutable, constant, or optimized-out values. The current implementation
+populates stack locations for function parameters and named return variables,
+and storage locations for named state variables.
 
 Side Table
 ==========
@@ -109,8 +110,8 @@ Current Producer
 The current Solidity-side producer is
 ``frontend::buildSemanticDebugDataTable(ContractDefinition const&)``.
 
-It records named function parameters, named modifier parameters, and named
-function return variables.
+It records named state variables, named function parameters, named modifier
+parameters, and named function return variables.
 For each variable it stores:
 
 * the declaration name,
@@ -118,9 +119,8 @@ For each variable it stores:
 * the declaration source location,
 * the compiler type identifier, for example ``t_uint256``,
 * an ETHDebug-oriented type descriptor, for example ``uint`` with ``bits = 256``,
-* the initial Yul stack slot name used by IR generation,
-* an ETHDebug-oriented stack pointer descriptor for the initial Yul stack slot or
-  slots.
+* the initial location,
+* an ETHDebug-oriented pointer descriptor for that initial location.
 
 The stack pointer is based on ``IRVariable`` and therefore matches the names used
 by generated IR, such as ``var_value_42`` for a Solidity variable named
@@ -128,6 +128,12 @@ by generated IR, such as ``var_value_42`` for a Solidity variable named
 produced by ``IRVariable``. In the ETHDebug-oriented pointer descriptor, one-slot
 variables become stack region pointers and multi-slot variables become groups of
 stack region pointers.
+
+The storage pointer is based on the compiler's existing storage layout
+calculation. Named state variables use contract-scope semantic metadata keyed by
+the contract AST ID. Each storage variable records a storage region pointer with
+the base slot, and for packed variables, the byte offset and byte length within
+the slot.
 
 Current Scope
 =============
@@ -138,15 +144,18 @@ minimal internal carrier and first real producer:
 * function parameters,
 * modifier parameters,
 * named function return variables,
+* named state variables,
 * ETHDebug-oriented type descriptors for elementary scalar types and basic
   complex type categories,
-* initial stack locations and ETHDebug-oriented stack pointer descriptors.
+* initial stack locations and ETHDebug-oriented stack pointer descriptors,
+* initial storage locations and ETHDebug-oriented storage pointer descriptors.
 
-Local variables, state variables, storage pointers, memory pointers, calldata
-pointers, and detailed optimizer location updates are still future work.
-The current implementation exports schema-valid elementary type entries to
-``ethdebug.resources.types``. It does not yet add variable contexts or pointer
-entries to the public ETHDebug JSON output.
+Local variables, memory pointers, calldata pointers, transient storage pointers,
+immutable and constant values, and detailed optimizer location updates are still
+future work. The current implementation exports schema-valid elementary type
+entries to ``ethdebug.resources.types`` and schema-valid storage pointer
+templates to ``ethdebug.resources.pointers``. It does not yet add per-instruction
+variable contexts to the public ETHDebug JSON output.
 
 Type and Pointer Mapping
 ========================
@@ -169,20 +178,24 @@ Yul stack slots. The current ``ethdebugPointer`` descriptor is the first bridge
 from these internal locations to the public ETHDebug pointer vocabulary. It
 records stack region pointers for one-slot variables and pointer groups for
 multi-slot variables. The stack slot expression is still the generated Yul
-variable name, not a runtime stack depth.
+variable name, not a runtime stack depth, so stack pointer descriptors remain
+internal for now.
 
 The public resource exporter currently emits schema-valid elementary type
 descriptors to ``ethdebug.resources.types``, keyed by compiler type ID, for
-example ``t_uint256``.
+example ``t_uint256``. It also emits storage pointer templates to
+``ethdebug.resources.pointers`` for named state variables. Storage pointer keys
+are compiler-generated pointer IDs, and the template body contains the storage
+slot plus optional byte offset and length for packed values.
 
 Future work should define:
 
-* storage, memory, calldata, transient, immutable, constant, and optimized-out
-  variable location to ETHDebug pointer mapping,
+* memory, calldata, transient, immutable, constant, and optimized-out variable
+  location to ETHDebug pointer mapping,
+* complete recursive storage pointer mapping for structured values,
 * optimizer rules for updating, splitting, merging, or removing variable
   locations,
-* schema-validated emission of pointer entities and per-instruction variable
-  contexts.
+* schema-validated emission of per-instruction variable contexts.
 
 Optimizer Update Rules
 ======================
@@ -218,8 +231,10 @@ The internal metadata plumbing is covered by focused tests:
 * ``SemanticDebugDataTest`` checks that Solidity function variables produce
   semantic metadata with declaration IDs, type IDs, ETHDebug-oriented type
   descriptors, initial stack locations, and ETHDebug-oriented pointer
-  descriptors. It also checks that this function variable metadata can be
-  attached to generated Yul and survives the Yul reparse path.
+  descriptors. It also checks state-variable storage pointer descriptors and
+  verifies that function variable metadata can be attached to generated Yul and
+  survives the Yul reparse path.
 
 These tests deliberately target the internal model. Schema validation tests cover
-the public ETHDebug JSON output separately.
+the public ETHDebug JSON output separately, including the exported storage
+pointer templates.

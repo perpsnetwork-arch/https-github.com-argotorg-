@@ -2,6 +2,9 @@
 pragma solidity >=0.0;
 
 contract A1 {
+	uint128 stored;
+	bool enabled;
+
 	function a(uint x) public pure {
 		assert(x > 0);
 	}

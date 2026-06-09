@@ -34,6 +34,7 @@
 
 #include <string>
 #include <string_view>
+#include <optional>
 #include <vector>
 
 using namespace solidity;
@@ -47,6 +48,12 @@ namespace
 std::string stackPointer(VariableDeclaration const& _variable)
 {
 	return "var_" + _variable.name() + "_" + std::to_string(_variable.id());
+}
+
+std::string storagePointer(ContractDefinition const& _contract, SemanticDebugVariable const& _variable)
+{
+	BOOST_REQUIRE(_variable.declarationAstID);
+	return "storage_" + std::to_string(_contract.id()) + "_" + std::to_string(*_variable.declarationAstID);
 }
 
 FunctionDefinition const* findFunction(ContractDefinition const& _contract, std::string_view _name)
@@ -107,6 +114,46 @@ void checkStackPointer(
 		BOOST_REQUIRE(stackPointer.slot);
 		BOOST_CHECK_EQUAL(*stackPointer.slot, _stackSlots.at(slotIndex));
 	}
+}
+
+void checkStoragePointer(
+	SemanticDebugVariable const& _variable,
+	ContractDefinition const& _contract,
+	std::string_view _slot,
+	std::optional<std::string_view> _offset,
+	std::optional<std::string_view> _length
+)
+{
+	BOOST_REQUIRE(_variable.location);
+	BOOST_CHECK(_variable.location->kind == SemanticDebugVariableLocation::Kind::Storage);
+	BOOST_REQUIRE(_variable.location->pointerID);
+	BOOST_CHECK_EQUAL(*_variable.location->pointerID, storagePointer(_contract, _variable));
+
+	BOOST_REQUIRE(_variable.ethdebugPointer);
+	SemanticDebugPointer const& pointer = *_variable.ethdebugPointer;
+	BOOST_CHECK(pointer.pointerClass == SemanticDebugPointer::Class::Region);
+	BOOST_REQUIRE(pointer.location);
+	BOOST_CHECK(*pointer.location == SemanticDebugPointer::Location::Storage);
+	BOOST_REQUIRE(pointer.name);
+	BOOST_CHECK_EQUAL(*pointer.name, _variable.name);
+	BOOST_REQUIRE(pointer.slot);
+	BOOST_CHECK_EQUAL(*pointer.slot, std::string(_slot));
+
+	if (_offset)
+	{
+		BOOST_REQUIRE(pointer.offset);
+		BOOST_CHECK_EQUAL(*pointer.offset, std::string(*_offset));
+	}
+	else
+		BOOST_CHECK(!pointer.offset);
+
+	if (_length)
+	{
+		BOOST_REQUIRE(pointer.length);
+		BOOST_CHECK_EQUAL(*pointer.length, std::string(*_length));
+	}
+	else
+		BOOST_CHECK(!pointer.length);
 }
 
 SemanticDebugData::ConstPtr findSemanticDebugData(langutil::DebugData::ConstPtr const& _debugData, int64_t _astID)
@@ -404,6 +451,48 @@ BOOST_AUTO_TEST_CASE(function_variables_include_ethdebug_pointer_descriptors)
 	BOOST_REQUIRE(resultDebugData);
 	BOOST_REQUIRE(resultDebugData->ethdebugPointer);
 	checkStackPointer(*resultDebugData->ethdebugPointer, "result", stackSlots(result));
+}
+
+BOOST_AUTO_TEST_CASE(state_variables_include_storage_pointer_descriptors)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract C {
+			uint128 packedA;
+			bool packedB;
+			uint256 wide;
+			uint256 constant ignoredConstant = 1;
+			uint256 immutable ignoredImmutable;
+
+			constructor() {
+				ignoredImmutable = 2;
+			}
+		}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* contract = retrieveContractByName(compiler().ast(""), "C");
+	BOOST_REQUIRE(contract);
+
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*contract);
+	SemanticDebugData::ConstPtr data = table.find(contract->id());
+	BOOST_REQUIRE(data);
+	BOOST_REQUIRE(data->lexicalScopeID);
+	BOOST_CHECK_EQUAL(*data->lexicalScopeID, contract->id());
+	BOOST_REQUIRE_EQUAL(data->variableDefinitions.size(), 3);
+
+	SemanticDebugVariable const* packedA = findVariableByName(*data, "packedA");
+	BOOST_REQUIRE(packedA);
+	checkStoragePointer(*packedA, *contract, "0x00", std::nullopt, "0x10");
+
+	SemanticDebugVariable const* packedB = findVariableByName(*data, "packedB");
+	BOOST_REQUIRE(packedB);
+	checkStoragePointer(*packedB, *contract, "0x00", "0x10", "0x01");
+
+	SemanticDebugVariable const* wide = findVariableByName(*data, "wide");
+	BOOST_REQUIRE(wide);
+	checkStoragePointer(*wide, *contract, "0x01", std::nullopt, std::nullopt);
+
+	BOOST_CHECK(!findVariableByName(*data, "ignoredConstant"));
+	BOOST_CHECK(!findVariableByName(*data, "ignoredImmutable"));
 }
 
 BOOST_AUTO_TEST_CASE(function_variable_metadata_survives_generated_yul_reparse)
