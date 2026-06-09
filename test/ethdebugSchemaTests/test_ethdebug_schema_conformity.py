@@ -125,8 +125,11 @@ def test_resources_include_standard_json_source_contents(standard_json_input, so
         assert ethdebug_sources[source_name]["language"] == "Solidity"
 
 
-def test_resources_include_empty_type_and_pointer_tables(solc_output):
-    assert solc_output["ethdebug"]["resources"]["types"] == {}
+def test_resources_include_type_and_pointer_tables(solc_output):
+    assert solc_output["ethdebug"]["resources"]["types"]["t_uint256"] == {
+        "kind": "uint",
+        "bits": 256,
+    }
     assert solc_output["ethdebug"]["resources"]["pointers"] == {}
 
 

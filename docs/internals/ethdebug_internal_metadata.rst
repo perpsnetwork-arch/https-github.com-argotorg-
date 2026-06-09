@@ -143,10 +143,10 @@ minimal internal carrier and first real producer:
 * initial stack locations and ETHDebug-oriented stack pointer descriptors.
 
 Local variables, state variables, storage pointers, memory pointers, calldata
-pointers, optimizer location updates, and the final mapping to public ETHDebug
-type and pointer schema objects are still future work.
-The current implementation does not yet add variable, type, or pointer entries
-to the public ETHDebug JSON output.
+pointers, and detailed optimizer location updates are still future work.
+The current implementation exports schema-valid elementary type entries to
+``ethdebug.resources.types``. It does not yet add variable contexts or pointer
+entries to the public ETHDebug JSON output.
 
 Type and Pointer Mapping
 ========================
@@ -171,14 +171,18 @@ records stack region pointers for one-slot variables and pointer groups for
 multi-slot variables. The stack slot expression is still the generated Yul
 variable name, not a runtime stack depth.
 
+The public resource exporter currently emits schema-valid elementary type
+descriptors to ``ethdebug.resources.types``, keyed by compiler type ID, for
+example ``t_uint256``.
+
 Future work should define:
 
-* Solidity type to ETHDebug type mapping,
 * storage, memory, calldata, transient, immutable, constant, and optimized-out
   variable location to ETHDebug pointer mapping,
 * optimizer rules for updating, splitting, merging, or removing variable
   locations,
-* schema-validated emission of the resulting type and pointer entities.
+* schema-validated emission of pointer entities and per-instruction variable
+  contexts.
 
 Optimizer Update Rules
 ======================

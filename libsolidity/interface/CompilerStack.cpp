@@ -111,6 +111,85 @@ using solidity::util::errinfo_comment;
 
 static int g_compilerStackCounts = 0;
 
+static std::optional<Json> ethdebugType(langutil::SemanticDebugType const& _type)
+{
+	if (_type.typeClass != langutil::SemanticDebugType::Class::Elementary)
+		return std::nullopt;
+
+	Json result = Json::object();
+	switch (_type.kind)
+	{
+	case langutil::SemanticDebugType::Kind::Uint:
+		if (!_type.bits)
+			return std::nullopt;
+		result["kind"] = "uint";
+		result["bits"] = *_type.bits;
+		break;
+	case langutil::SemanticDebugType::Kind::Int:
+		if (!_type.bits)
+			return std::nullopt;
+		result["kind"] = "int";
+		result["bits"] = *_type.bits;
+		break;
+	case langutil::SemanticDebugType::Kind::Ufixed:
+		if (!_type.bits || !_type.places)
+			return std::nullopt;
+		result["kind"] = "ufixed";
+		result["bits"] = *_type.bits;
+		result["places"] = *_type.places;
+		break;
+	case langutil::SemanticDebugType::Kind::Fixed:
+		if (!_type.bits || !_type.places)
+			return std::nullopt;
+		result["kind"] = "fixed";
+		result["bits"] = *_type.bits;
+		result["places"] = *_type.places;
+		break;
+	case langutil::SemanticDebugType::Kind::Bool:
+		result["kind"] = "bool";
+		break;
+	case langutil::SemanticDebugType::Kind::Bytes:
+		result["kind"] = "bytes";
+		if (_type.bytes)
+			result["size"] = *_type.bytes;
+		break;
+	case langutil::SemanticDebugType::Kind::String:
+		result["kind"] = "string";
+		break;
+	case langutil::SemanticDebugType::Kind::Address:
+		result["kind"] = "address";
+		if (_type.payable)
+			result["payable"] = *_type.payable;
+		break;
+	case langutil::SemanticDebugType::Kind::Contract:
+		result["kind"] = "contract";
+		break;
+	default:
+		return std::nullopt;
+	}
+
+	return result;
+}
+
+static void collectEthdebugTypes(Json& _types, langutil::SemanticDebugDataTable const& _semanticDebugData)
+{
+	for (auto const& entry: _semanticDebugData.entries())
+	{
+		auto const& debugData = entry.second;
+		if (!debugData)
+			continue;
+
+		for (langutil::SemanticDebugVariable const& variable: debugData->variableDefinitions)
+		{
+			if (!variable.typeID || !variable.ethdebugType || _types.contains(*variable.typeID))
+				continue;
+
+			if (std::optional<Json> type = ethdebugType(*variable.ethdebugType))
+				_types[*variable.typeID] = std::move(*type);
+		}
+	}
+}
+
 CompilerStack::CompilerStack(ReadCallback::Callback _readFile):
 	m_readFile{std::move(_readFile)},
 	m_objectOptimizer(std::make_shared<yul::ObjectOptimizer>()),
@@ -1221,7 +1300,20 @@ Json CompilerStack::interfaceSymbols(std::string const& _contractName) const
 Json CompilerStack::ethdebug() const
 {
 	solAssert(m_stackState >= AnalysisSuccessful, "Analysis was not successful.");
-	return evmasm::ethdebug::resources(ethdebugSources(), VersionString);
+	Json types = Json::object();
+	for (auto const& contractEntry: m_contracts)
+	{
+		Contract const& compiledContract = contractEntry.second;
+		if (!compiledContract.contract)
+			continue;
+
+		if (compiledContract.yulSemanticDebugData)
+			collectEthdebugTypes(types, *compiledContract.yulSemanticDebugData);
+		else
+			collectEthdebugTypes(types, buildSemanticDebugDataTable(*compiledContract.contract));
+	}
+
+	return evmasm::ethdebug::resources(ethdebugSources(), VersionString, std::move(types));
 }
 
 Json CompilerStack::ethdebugCompilation() const
