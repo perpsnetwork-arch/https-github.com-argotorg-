@@ -41,17 +41,17 @@ contract D {
 // bytecodeFormat: legacy
 // ----
 // constructor() ->
-// gas irOptimized: 127596
-// gas irOptimized code: 221000
+// gas irOptimized: 126820
+// gas irOptimized code: 215000
 // gas legacy: 149480
 // gas legacy code: 501200
-// gas legacyOptimized: 125846
-// gas legacyOptimized code: 203400
-// gas ssaCFGOptimized: 126080
-// gas ssaCFGOptimized code: 203000
+// gas legacyOptimized: 125154
+// gas legacyOptimized code: 196200
+// gas ssaCFGOptimized: 125437
+// gas ssaCFGOptimized code: 197000
 // destroy() ->
 // createAndDestroy() ->
 // gas legacy: 67048
 // gas legacy code: 92600
-// gas legacyOptimized: 65677
-// gas legacyOptimized code: 39400
+// gas legacyOptimized: 65643
+// gas legacyOptimized code: 38200

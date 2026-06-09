@@ -24,14 +24,14 @@ contract C {
 // bytecodeFormat: legacy
 // ----
 // constructor(), 1 ether ->
-// gas irOptimized: 88853
-// gas irOptimized code: 164400
+// gas irOptimized: 88339
+// gas irOptimized code: 158400
 // gas legacy: 102721
 // gas legacy code: 334400
-// gas legacyOptimized: 91499
-// gas legacyOptimized code: 196400
-// gas ssaCFGOptimized: 87601
-// gas ssaCFGOptimized code: 151000
+// gas legacyOptimized: 90913
+// gas legacyOptimized code: 189800
+// gas ssaCFGOptimized: 87043
+// gas ssaCFGOptimized code: 145000
 // f(uint256): 0 -> FAILURE
 // f(uint256): 1 -> FAILURE
 // f(uint256): 2 -> FAILURE
