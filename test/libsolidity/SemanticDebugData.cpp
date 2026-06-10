@@ -64,6 +64,14 @@ FunctionDefinition const* findFunction(ContractDefinition const& _contract, std:
 	return nullptr;
 }
 
+ModifierDefinition const* findModifier(ContractDefinition const& _contract, std::string_view _name)
+{
+	for (ModifierDefinition const* candidate: _contract.functionModifiers())
+		if (candidate->name() == _name)
+			return candidate;
+	return nullptr;
+}
+
 SemanticDebugVariable const* findVariableByName(SemanticDebugData const& _data, std::string_view _name)
 {
 	for (SemanticDebugVariable const& variable: _data.variableDefinitions)
@@ -311,6 +319,49 @@ BOOST_AUTO_TEST_CASE(function_parameters_and_return_variables)
 	SemanticDebugData::ConstPtr data = table.find(function->id());
 	BOOST_REQUIRE(data);
 	checkFunctionVariableDebugData(*data, *function, parameter, returnVariable);
+}
+
+BOOST_AUTO_TEST_CASE(modifier_parameters_have_semantic_metadata)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract C {
+			modifier guarded(uint256 guard) {
+				_;
+			}
+
+			function f(uint256 value) public guarded(value) returns (uint256 result) {
+				return value;
+			}
+		}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* contract = retrieveContractByName(compiler().ast(""), "C");
+	BOOST_REQUIRE(contract);
+	ModifierDefinition const* modifier = findModifier(*contract, "guarded");
+	BOOST_REQUIRE(modifier);
+	BOOST_REQUIRE_EQUAL(modifier->parameters().size(), 1);
+
+	VariableDeclaration const& parameter = *modifier->parameters().front();
+
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*contract);
+	SemanticDebugData::ConstPtr data = table.find(modifier->id());
+	BOOST_REQUIRE(data);
+	BOOST_REQUIRE(data->lexicalScopeID);
+	BOOST_CHECK_EQUAL(*data->lexicalScopeID, modifier->id());
+	BOOST_REQUIRE_EQUAL(data->variableDefinitions.size(), 1);
+
+	SemanticDebugVariable const& parameterDebugData = data->variableDefinitions.front();
+	BOOST_CHECK_EQUAL(parameterDebugData.name, "guard");
+	BOOST_REQUIRE(parameterDebugData.declarationAstID);
+	BOOST_CHECK_EQUAL(*parameterDebugData.declarationAstID, parameter.id());
+	BOOST_REQUIRE(parameterDebugData.typeID);
+	BOOST_CHECK_EQUAL(*parameterDebugData.typeID, "t_uint256");
+	BOOST_REQUIRE(parameterDebugData.location);
+	BOOST_CHECK(parameterDebugData.location->kind == SemanticDebugVariableLocation::Kind::Stack);
+	BOOST_REQUIRE(parameterDebugData.location->pointerID);
+	BOOST_CHECK_EQUAL(*parameterDebugData.location->pointerID, stackPointer(parameter));
+	BOOST_REQUIRE(parameterDebugData.ethdebugPointer);
+	checkStackPointer(*parameterDebugData.ethdebugPointer, "guard", stackSlots(parameter));
 }
 
 BOOST_AUTO_TEST_CASE(function_variables_include_ethdebug_type_descriptors)

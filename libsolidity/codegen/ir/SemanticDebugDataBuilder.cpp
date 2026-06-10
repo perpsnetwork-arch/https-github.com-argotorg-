@@ -300,12 +300,22 @@ void appendVariables(
 			_variables.emplace_back(stackSemanticVariable(*declaration));
 }
 
+void appendCallableVariables(std::vector<SemanticDebugVariable>& _variables, FunctionDefinition const& _function)
+{
+	appendVariables(_variables, _function.parameters());
+	appendVariables(_variables, _function.returnParameters());
+}
+
+void appendCallableVariables(std::vector<SemanticDebugVariable>& _variables, ModifierDefinition const& _modifier)
+{
+	appendVariables(_variables, _modifier.parameters());
+}
+
 template <typename Callable>
 void addCallable(SemanticDebugDataTable& _table, Callable const& _callable)
 {
 	std::vector<SemanticDebugVariable> variables;
-	appendVariables(variables, _callable.parameters());
-	appendVariables(variables, _callable.returnParameters());
+	appendCallableVariables(variables, _callable);
 
 	if (variables.empty())
 		return;

@@ -1818,7 +1818,7 @@ void CompilerStack::generateIR(ContractDefinition const& _contract, bool _unopti
 	}
 
 	yulAssert(compiledContract.yulIR);
-	if (m_debugInfoSelection.astID || m_debugInfoSelection.ethdebug)
+	if (m_debugInfoSelection.ethdebug)
 		compiledContract.yulSemanticDebugData = buildSemanticDebugDataTable(_contract);
 	else
 		compiledContract.yulSemanticDebugData = std::nullopt;
