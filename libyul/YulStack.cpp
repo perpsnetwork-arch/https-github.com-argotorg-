@@ -237,9 +237,9 @@ void collectSemanticDebugData(SemanticDebugDataTable& _table, Continue const& _c
 	collectSemanticDebugData(_table, _continue.debugData);
 }
 
-void collectSemanticDebugData(SemanticDebugDataTable& _table, Leave const& _leave)
+void collectSemanticDebugData(SemanticDebugDataTable& _table, Leave const& leave_)
 {
-	collectSemanticDebugData(_table, _leave.debugData);
+	collectSemanticDebugData(_table, leave_.debugData);
 }
 
 void collectSemanticDebugData(SemanticDebugDataTable& _table, Statement const& _statement)
@@ -491,9 +491,9 @@ void reattachSemanticDebugData(Continue& _continue, SemanticDebugDataTable const
 	reattachSemanticDebugData(_continue.debugData, _table);
 }
 
-void reattachSemanticDebugData(Leave& _leave, SemanticDebugDataTable const& _table)
+void reattachSemanticDebugData(Leave& leave_, SemanticDebugDataTable const& _table)
 {
-	reattachSemanticDebugData(_leave.debugData, _table);
+	reattachSemanticDebugData(leave_.debugData, _table);
 }
 
 void reattachSemanticDebugData(Statement& _statement, SemanticDebugDataTable const& _table)
