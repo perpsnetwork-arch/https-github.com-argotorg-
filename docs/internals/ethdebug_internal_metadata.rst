@@ -32,7 +32,9 @@ The internal ETHDebug metadata flow is:
    by this metadata pipeline.
 2. The IR generator prints AST ID comments into generated Yul when AST ID debug
    info is enabled. Semantic metadata reattachment relies on those comments
-   being present at Yul parse/reparse boundaries.
+   being present at Yul parse/reparse boundaries. Because of that, selecting
+   ``ethdebug`` debug info in ``CompilerStack`` implicitly enables ``ast-id``
+   debug info as well.
 3. The compiler builds a side table keyed by Solidity AST ID.
 4. Generated Yul is parsed and analyzed into a ``YulStack``.
 5. Semantic metadata is attached to Yul ``DebugData`` objects when the AST ID
@@ -100,9 +102,18 @@ top-level keys in the table.
 The table is used in two places:
 
 * ``CompilerStack`` builds the table from the Solidity contract and attaches it
-  after generated IR is parsed into a ``YulStack``.
-* ``YulStack::reparse()`` collects semantic metadata before printing and parsing
-  optimized IR, then reattaches it to the new Yul AST by AST ID.
+  after generated IR is parsed into a ``YulStack``. This happens both for the
+  freshly generated IR and when the optimized IR is reloaded from text for EVM
+  code generation.
+* ``YulStack`` retains the attached table as a member. ``reparse()`` merges
+  metadata collected from the current Yul AST into the retained table before
+  printing, then reattaches it to the new Yul AST by AST ID. Retaining the table
+  also preserves entries that are not attached to any Yul node, such as the
+  contract-scope storage metadata, which has no corresponding ``@ast-id``
+  comment in generated Yul.
+
+The transfer between the table and Yul ASTs is implemented in
+``libyul/SemanticDebugDataTransfer.h``.
 
 Current Producer
 ================
@@ -111,7 +122,11 @@ The current Solidity-side producer is
 ``frontend::buildSemanticDebugDataTable(ContractDefinition const&)``.
 
 It records named state variables, named function parameters, named modifier
-parameters, and named function return variables.
+parameters, and named function return variables. Functions and modifiers are
+collected from all linearized base contracts, because inherited definitions are
+compiled into the most derived contract's IR with their original AST IDs. Free
+functions from the contract's source unit and all recursively referenced source
+units are collected as well.
 For each variable it stores:
 
 * the declaration name,
@@ -200,16 +215,19 @@ Future work should define:
 Optimizer Update Rules
 ======================
 
-The first implemented optimizer rule is conservative and runs across the Yul
-text reparse boundary:
+The first implemented optimizer rule is conservative and runs whenever semantic
+metadata is attached to a Yul AST, including across the Yul text reparse
+boundary and when optimized IR is reloaded from text for EVM code generation:
 
 * semantic metadata is collected before reparse and reattached afterward by AST
   ID,
-* surviving Yul variable names are collected from the reparsed Yul AST,
+* surviving Yul variable names are collected separately for each object in the
+  Yul object tree, so a variable that only survives in the creation code is
+  still marked ``OptimizedOut`` in the deployed code, and vice versa,
 * stack-backed semantic variables keep their locations if all referenced stack
-  slots still exist,
+  slots still exist in the object the metadata is attached to,
 * stack-backed semantic variables become ``OptimizedOut`` if any referenced
-  stack slot no longer exists.
+  stack slot no longer exists there.
 
 This avoids reporting stale stack locations after an optimizer pass removes the
 generated Yul variables that originally held a Solidity value.

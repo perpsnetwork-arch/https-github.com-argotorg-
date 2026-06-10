@@ -20,8 +20,10 @@
 
 #include <liblangutil/DebugInfoSelection.h>
 #include <liblangutil/SemanticDebugData.h>
+#include <liblangutil/SemanticDebugDataTable.h>
 #include <libsolidity/interface/OptimiserSettings.h>
 #include <libyul/AST.h>
+#include <libyul/Object.h>
 #include <libyul/YulStack.h>
 
 #include <boost/test/unit_test.hpp>
@@ -64,6 +66,51 @@ SemanticDebugPointer stackPointer(std::string _name)
 	pointer.name = _name;
 	pointer.slot = std::move(_name);
 	return pointer;
+}
+
+SemanticDebugDataTable stackVariableTable(int64_t _astID, std::string _name, std::string _slot)
+{
+	SemanticDebugVariable variable;
+	variable.name = std::move(_name);
+	variable.location = SemanticDebugVariableLocation{
+		.kind = SemanticDebugVariableLocation::Kind::Stack,
+		.pointerID = _slot
+	};
+	variable.ethdebugPointer = stackPointer(std::move(_slot));
+
+	SemanticDebugDataTable table;
+	table.set(_astID, std::make_shared<SemanticDebugData const>(SemanticDebugData{
+		.lexicalScopeID = _astID,
+		.variableDefinitions = {std::move(variable)}
+	}));
+	return table;
+}
+
+void checkStackVariableSurvived(FunctionDefinition const& _function, std::string const& _slot)
+{
+	BOOST_REQUIRE(_function.debugData);
+	BOOST_REQUIRE(_function.debugData->semanticDebugData);
+	SemanticDebugData const& data = *_function.debugData->semanticDebugData;
+	BOOST_REQUIRE_EQUAL(data.variableDefinitions.size(), 1);
+	SemanticDebugVariable const& variable = data.variableDefinitions.front();
+	BOOST_REQUIRE(variable.location);
+	BOOST_CHECK(variable.location->kind == SemanticDebugVariableLocation::Kind::Stack);
+	BOOST_REQUIRE(variable.location->pointerID);
+	BOOST_CHECK_EQUAL(*variable.location->pointerID, _slot);
+	BOOST_REQUIRE(variable.ethdebugPointer);
+}
+
+void checkStackVariableOptimizedOut(FunctionDefinition const& _function)
+{
+	BOOST_REQUIRE(_function.debugData);
+	BOOST_REQUIRE(_function.debugData->semanticDebugData);
+	SemanticDebugData const& data = *_function.debugData->semanticDebugData;
+	BOOST_REQUIRE_EQUAL(data.variableDefinitions.size(), 1);
+	SemanticDebugVariable const& variable = data.variableDefinitions.front();
+	BOOST_REQUIRE(variable.location);
+	BOOST_CHECK(variable.location->kind == SemanticDebugVariableLocation::Kind::OptimizedOut);
+	BOOST_CHECK(!variable.location->pointerID);
+	BOOST_CHECK(!variable.ethdebugPointer);
 }
 
 }
@@ -182,6 +229,86 @@ BOOST_AUTO_TEST_CASE(reparse_marks_missing_stack_locations_optimized_out)
 	BOOST_CHECK(reparsedVariable.location->kind == SemanticDebugVariableLocation::Kind::OptimizedOut);
 	BOOST_CHECK(!reparsedVariable.location->pointerID);
 	BOOST_CHECK(!reparsedVariable.ethdebugPointer);
+}
+
+BOOST_AUTO_TEST_CASE(attach_marks_missing_stack_locations_optimized_out)
+{
+	OptimiserSettings optimiserSettings = OptimiserSettings::none();
+	optimiserSettings.yulOptimiserSteps = "";
+	optimiserSettings.yulOptimiserCleanupSteps = "";
+
+	YulStack yulStack(
+		solidity::test::CommonOptions::get().evmVersion(),
+		optimiserSettings,
+		DebugInfoSelection::All()
+	);
+
+	BOOST_REQUIRE(yulStack.parseAndAnalyze("source", R"(/// @use-src 0:"source"
+	{
+		/** @ast-id 23 */
+		function f() {
+			pop(1)
+		}
+	})"));
+
+	// No optimization or reparse involved: attaching to IR whose stack slots are
+	// already gone must mark the variable OptimizedOut right away.
+	yulStack.attachSemanticDebugData(stackVariableTable(23, "value", "missing_slot"));
+
+	auto const* funDef = findFunctionDefinition(yulStack.parserResult()->code()->root());
+	BOOST_REQUIRE(funDef);
+	checkStackVariableOptimizedOut(*funDef);
+}
+
+BOOST_AUTO_TEST_CASE(stack_location_survival_is_scoped_per_object)
+{
+	OptimiserSettings optimiserSettings = OptimiserSettings::none();
+	optimiserSettings.yulOptimiserSteps = "";
+	optimiserSettings.yulOptimiserCleanupSteps = "";
+
+	YulStack yulStack(
+		solidity::test::CommonOptions::get().evmVersion(),
+		optimiserSettings,
+		DebugInfoSelection::All()
+	);
+
+	BOOST_REQUIRE(yulStack.parseAndAnalyze("source", R"(/// @use-src 0:"source"
+	object "a" {
+		code {
+			/** @ast-id 23 */
+			function f() {
+				let var_x := 1
+				pop(var_x)
+			}
+			f()
+		}
+		/// @use-src 0:"source"
+		object "a_deployed" {
+			code {
+				/** @ast-id 23 */
+				function f() {
+					pop(1)
+				}
+				f()
+			}
+		}
+	})"));
+
+	yulStack.attachSemanticDebugData(stackVariableTable(23, "x", "var_x"));
+
+	auto const object = yulStack.parserResult();
+	auto const* creationFunDef = findFunctionDefinition(object->code()->root());
+	BOOST_REQUIRE(creationFunDef);
+	checkStackVariableSurvived(*creationFunDef, "var_x");
+
+	BOOST_REQUIRE_EQUAL(object->subObjects.size(), 1);
+	auto const* deployedObject = dynamic_cast<Object const*>(object->subObjects.front().get());
+	BOOST_REQUIRE(deployedObject);
+	auto const* deployedFunDef = findFunctionDefinition(deployedObject->code()->root());
+	BOOST_REQUIRE(deployedFunDef);
+	// The slot only survives in the creation code, so the deployed code must not
+	// report a stale stack location for it.
+	checkStackVariableOptimizedOut(*deployedFunDef);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

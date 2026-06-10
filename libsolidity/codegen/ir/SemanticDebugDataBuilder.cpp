@@ -29,6 +29,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -355,11 +356,26 @@ SemanticDebugDataTable solidity::frontend::buildSemanticDebugDataTable(ContractD
 
 	addStorageVariables(table, _contract);
 
-	for (FunctionDefinition const* function: _contract.definedFunctions())
-		addCallable(table, *function);
+	// Inherited functions and modifiers are compiled into the most derived contract's IR
+	// with the AST IDs of their original definitions, so all linearized base contracts
+	// must contribute entries.
+	for (ContractDefinition const* contract: _contract.annotation().linearizedBaseContracts)
+	{
+		for (FunctionDefinition const* function: contract->definedFunctions())
+			addCallable(table, *function);
 
-	for (ModifierDefinition const* modifier: _contract.functionModifiers())
-		addCallable(table, *modifier);
+		for (ModifierDefinition const* modifier: contract->functionModifiers())
+			addCallable(table, *modifier);
+	}
+
+	// Free functions reachable through imports are compiled into the contract's IR as well.
+	SourceUnit const& sourceUnit = _contract.sourceUnit();
+	std::set<SourceUnit const*> sourceUnits = sourceUnit.referencedSourceUnits(true);
+	sourceUnits.insert(&sourceUnit);
+	for (SourceUnit const* unit: sourceUnits)
+		for (ASTPointer<ASTNode> const& node: unit->nodes())
+			if (auto const* freeFunction = dynamic_cast<FunctionDefinition const*>(node.get()))
+				addCallable(table, *freeFunction);
 
 	return table;
 }

@@ -444,6 +444,10 @@ void CompilerStack::selectDebugInfo(DebugInfoSelection _debugInfoSelection)
 {
 	solAssert(m_stackState < CompilationSuccessful, "Must select debug info components before compilation.");
 	m_debugInfoSelection = _debugInfoSelection;
+	// Semantic debug metadata is reattached across the Yul text boundary using @ast-id
+	// comments as the join key. Without them the metadata would be silently lost.
+	if (m_debugInfoSelection.ethdebug)
+		m_debugInfoSelection.astID = true;
 }
 
 void CompilerStack::addSMTLib2Response(h256 const& _hash, std::string const& _response)

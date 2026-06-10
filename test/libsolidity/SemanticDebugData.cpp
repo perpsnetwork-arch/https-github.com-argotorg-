@@ -293,6 +293,19 @@ class SemanticDebugDataFixture: public AnalysisFramework
 	}
 };
 
+class EthdebugOnlySemanticDebugDataFixture: public AnalysisFramework
+{
+	void setupCompiler(CompilerStack& _compiler) override
+	{
+		AnalysisFramework::setupCompiler(_compiler);
+		_compiler.setViaIR(true);
+		_compiler.setOptimiserSettings(OptimiserSettings::none());
+		DebugInfoSelection selection = DebugInfoSelection::None();
+		selection.enable("ethdebug");
+		_compiler.selectDebugInfo(selection);
+	}
+};
+
 BOOST_FIXTURE_TEST_SUITE(SemanticDebugDataTest, SemanticDebugDataFixture)
 
 BOOST_AUTO_TEST_CASE(function_parameters_and_return_variables)
@@ -544,6 +557,96 @@ BOOST_AUTO_TEST_CASE(state_variables_include_storage_pointer_descriptors)
 
 	BOOST_CHECK(!findVariableByName(*data, "ignoredConstant"));
 	BOOST_CHECK(!findVariableByName(*data, "ignoredImmutable"));
+}
+
+BOOST_AUTO_TEST_CASE(inherited_function_variables_have_semantic_metadata)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract Base {
+			modifier baseGuarded(uint256 guard) {
+				_;
+			}
+
+			function inherited(uint256 value) public pure returns (uint256 result) {
+				return value;
+			}
+		}
+
+		contract Derived is Base {}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* base = retrieveContractByName(compiler().ast(""), "Base");
+	BOOST_REQUIRE(base);
+	ContractDefinition const* derived = retrieveContractByName(compiler().ast(""), "Derived");
+	BOOST_REQUIRE(derived);
+	FunctionDefinition const* function = findFunction(*base, "inherited");
+	BOOST_REQUIRE(function);
+	ModifierDefinition const* modifier = findModifier(*base, "baseGuarded");
+	BOOST_REQUIRE(modifier);
+
+	// The derived contract's IR contains the inherited definitions with the base
+	// contract's AST IDs, so the derived contract's table must cover them.
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*derived);
+	SemanticDebugData::ConstPtr data = table.find(function->id());
+	BOOST_REQUIRE(data);
+	checkFunctionVariableDebugData(
+		*data,
+		*function,
+		*function->parameters().front(),
+		*function->returnParameters().front()
+	);
+	BOOST_CHECK(table.find(modifier->id()));
+}
+
+BOOST_AUTO_TEST_CASE(free_functions_have_semantic_metadata)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		function freeHelper(uint256 value) pure returns (uint256 result) {
+			return value + 1;
+		}
+
+		contract C {
+			function f(uint256 value) public pure returns (uint256 result) {
+				return freeHelper(value);
+			}
+		}
+	)", PipelineStage::Analysis));
+
+	ContractDefinition const* contract = retrieveContractByName(compiler().ast(""), "C");
+	BOOST_REQUIRE(contract);
+
+	FunctionDefinition const* freeFunction = nullptr;
+	for (ASTPointer<ASTNode> const& node: compiler().ast("").nodes())
+		if (auto const* candidate = dynamic_cast<FunctionDefinition const*>(node.get()))
+			freeFunction = candidate;
+	BOOST_REQUIRE(freeFunction);
+
+	SemanticDebugDataTable table = buildSemanticDebugDataTable(*contract);
+	SemanticDebugData::ConstPtr data = table.find(freeFunction->id());
+	BOOST_REQUIRE(data);
+	checkFunctionVariableDebugData(
+		*data,
+		*freeFunction,
+		*freeFunction->parameters().front(),
+		*freeFunction->returnParameters().front()
+	);
+}
+
+BOOST_FIXTURE_TEST_CASE(ethdebug_debug_info_implies_ast_id, EthdebugOnlySemanticDebugDataFixture)
+{
+	BOOST_REQUIRE(runFramework(R"(
+		contract C {
+			function f(uint256 value) public pure returns (uint256 result) {
+				return value;
+			}
+		}
+	)", PipelineStage::Compilation));
+
+	// The AST ID comments are the join key for semantic metadata across the Yul text
+	// boundary. Selecting only ethdebug debug info must still produce them.
+	std::optional<std::string> const& yulIR = compiler().yulIR("C");
+	BOOST_REQUIRE(yulIR);
+	BOOST_CHECK(yulIR->find("@ast-id") != std::string::npos);
 }
 
 BOOST_AUTO_TEST_CASE(function_variable_metadata_survives_generated_yul_reparse)
