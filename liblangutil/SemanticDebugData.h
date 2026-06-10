@@ -133,7 +133,7 @@ struct SemanticDebugData
 	using ConstPtr = std::shared_ptr<SemanticDebugData const>;
 
 	std::optional<int64_t> lexicalScopeID;
-	std::vector<SemanticDebugVariable> variableDefinitions;
+	std::vector<SemanticDebugVariable> variableDefinitions = {};
 };
 
 } // namespace solidity::langutil
