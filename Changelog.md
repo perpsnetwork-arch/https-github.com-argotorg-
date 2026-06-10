@@ -74,6 +74,7 @@ Language Features:
 * Type Checker: Warn about deprecation of `send` and `transfer` functions on instances of `address`.
 * Type Checker: Warn about deprecation of comparisons between variables of contract types.
 * Yul: Introduce builtin `clz(x)` for counting the number of leading zero bits in a 256-bit word.
+* peepholeoptimiser: Peephole pattern FunctionSelectorGuard added.
 
 
 Compiler Features:

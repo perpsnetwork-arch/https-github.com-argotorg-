@@ -490,7 +490,7 @@ struct JumpToNext: SimplePeepholeOptimizerMethod<JumpToNext>
 
 struct RJumpToNext: SimplePeepholeOptimizerMethod<RJumpToNext>
 {
-	static size_t applySimple(
+	static bool applySimple(
 		AssemblyItem const& _rjump,
 		AssemblyItem const& _tag,
 		std::back_insert_iterator<AssemblyItems> _out
@@ -697,6 +697,52 @@ struct DeduplicateNextTagSize1 : SimplePeepholeOptimizerMethod<DeduplicateNextTa
 	}
 };
 
+struct FunctionSelectorGuard: SimplePeepholeOptimizerMethod<FunctionSelectorGuard>
+{
+	static bool apply(OptimiserState& _state)
+	{
+		size_t window = 6;
+		if (_state.i + window > _state.items.size())
+			return false;
+
+		if (_state.i == 0)
+			return false;
+		if (_state.items[_state.i - 1].type() != Tag)
+			return false;
+
+		auto& a = _state.items[_state.i + 0];
+		auto& b = _state.items[_state.i + 1];
+		auto& c = _state.items[_state.i + 2];
+		auto& d = _state.items[_state.i + 3];
+		auto& e = _state.items[_state.i + 4];
+		auto& f = _state.items[_state.i + 5];
+
+		if (a.type() != Push || a.data() != u256(4))
+			return false;
+
+		if (!(b == Instruction::CALLDATASIZE))
+			return false;
+		if (!(c == Instruction::LT))
+			return false;
+		if (!(d == Instruction::ISZERO))
+			return false;
+
+		if (e.type() != PushTag)
+			return false;
+		if (!(f == Instruction::JUMPI))
+			return false;
+
+		*_state.out = AssemblyItem(u256(3), a.debugData());
+		*_state.out = AssemblyItem(Instruction::CALLDATASIZE, b.debugData());
+		*_state.out = AssemblyItem(Instruction::GT, c.debugData());
+		*_state.out = e;
+		*_state.out = f;
+
+		_state.i += window;
+		return true;
+	}
+};
+
 template <typename... Method>
 void applyMethods(OptimiserState& _state)
 {
@@ -747,6 +793,7 @@ bool PeepholeOptimiser::optimise()
 			DeduplicateNextTagSize2,
 			DeduplicateNextTagSize1,
 			TagConjunctions,
+			FunctionSelectorGuard,
 			TruthyAnd,
 			Identity
 		>(state);
