@@ -30,6 +30,7 @@
 #include <libyul/ObjectParser.h>
 #include <libyul/optimiser/Semantics.h>
 #include <libyul/optimiser/Suite.h>
+#include <libyul/SemanticDebugDataTransfer.h>
 #include <libevmasm/Assembly.h>
 #include <libevmasm/Ethdebug.h>
 #include <liblangutil/Scanner.h>
@@ -204,6 +205,10 @@ void YulStack::reparse()
 	// NOTE: it is important for the source printed here to exactly match what the compiler will
 	// eventually output to the user. In particular, debug info must be exactly the same.
 	// Otherwise source locations will be off.
+	// Semantic debug metadata cannot be represented in the printed source. It is merged into the
+	// retained side table here and reattached by AST ID after the reparse. Entries that are not
+	// attached to any Yul node (e.g. contract-scope storage metadata) survive in the table itself.
+	collectSemanticDebugData(*m_parserResult, m_semanticDebugData);
 	std::string source = print();
 
 	YulStack cleanStack(
@@ -223,6 +228,8 @@ void YulStack::reparse()
 
 	m_stackState = AnalysisSuccessful;
 	m_parserResult = std::move(cleanStack.m_parserResult);
+	if (!m_semanticDebugData.empty())
+		applySemanticDebugData(*m_parserResult, m_semanticDebugData);
 
 	// NOTE: We keep the char stream, and errors, even though they no longer match the object,
 	// because it's the original source that matters to the user. Optimized code may have different
@@ -435,6 +442,22 @@ std::shared_ptr<Object> YulStack::parserResult() const
 	yulAssert(m_parserResult, "");
 	yulAssert(m_parserResult->hasCode(), "");
 	return m_parserResult;
+}
+
+void YulStack::attachSemanticDebugData(SemanticDebugDataTable const& _table)
+{
+	yulAssert(m_stackState >= AnalysisSuccessful, "Analysis was not successful.");
+	yulAssert(m_parserResult, "");
+
+	for (auto const& [astID, debugData]: _table.entries())
+		m_semanticDebugData.set(astID, debugData);
+
+	// Applying instead of blindly reattaching validates stack locations against the
+	// current Yul code. This matters when the table is attached to already optimized
+	// IR that has been reloaded from text: variables whose Yul stack slots no longer
+	// exist must be marked OptimizedOut instead of keeping stale locations.
+	if (!m_semanticDebugData.empty())
+		applySemanticDebugData(*m_parserResult, m_semanticDebugData);
 }
 
 Dialect const& YulStack::dialect() const

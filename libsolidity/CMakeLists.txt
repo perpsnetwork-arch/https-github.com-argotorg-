@@ -101,6 +101,8 @@ set(sources
 	codegen/ir/IRLValue.h
 	codegen/ir/IRVariable.cpp
 	codegen/ir/IRVariable.h
+	codegen/ir/SemanticDebugDataBuilder.cpp
+	codegen/ir/SemanticDebugDataBuilder.h
 	experimental/analysis/Analysis.cpp
 	experimental/analysis/Analysis.h
 	formal/ArraySlicePredicate.cpp

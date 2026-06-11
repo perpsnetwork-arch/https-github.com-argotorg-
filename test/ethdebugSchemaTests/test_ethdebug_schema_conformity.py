@@ -125,9 +125,28 @@ def test_resources_include_standard_json_source_contents(standard_json_input, so
         assert ethdebug_sources[source_name]["language"] == "Solidity"
 
 
-def test_resources_include_empty_type_and_pointer_tables(solc_output):
-    assert solc_output["ethdebug"]["resources"]["types"] == {}
-    assert solc_output["ethdebug"]["resources"]["pointers"] == {}
+def test_resources_include_type_and_pointer_tables(solc_output):
+    assert solc_output["ethdebug"]["resources"]["types"]["t_uint256"] == {
+        "kind": "uint",
+        "bits": 256,
+    }
+
+    pointers = solc_output["ethdebug"]["resources"]["pointers"]
+    assert all(pointer["expect"] == [] for pointer in pointers.values())
+    pointer_targets = [pointer["for"] for pointer in pointers.values()]
+    assert {
+        "name": "stored",
+        "location": "storage",
+        "slot": "0x00",
+        "length": "0x10",
+    } in pointer_targets
+    assert {
+        "name": "enabled",
+        "location": "storage",
+        "slot": "0x00",
+        "offset": "0x10",
+        "length": "0x01",
+    } in pointer_targets
 
 
 def test_resources_and_compilation_share_compilation(solc_output):

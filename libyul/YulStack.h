@@ -35,6 +35,8 @@
 
 #include <libsolidity/interface/OptimiserSettings.h>
 
+#include <liblangutil/SemanticDebugDataTable.h>
+
 #include <libevmasm/LinkerObject.h>
 
 #include <memory>
@@ -147,6 +149,8 @@ public:
 	/// Return the parsed and analyzed object.
 	std::shared_ptr<Object> parserResult() const;
 
+	void attachSemanticDebugData(langutil::SemanticDebugDataTable const& _table);
+
 	Dialect const& dialect() const;
 
 	langutil::DebugInfoSelection debugInfoSelection() const { return m_debugInfoSelection; }
@@ -180,6 +184,10 @@ private:
 
 	State m_stackState = Empty;
 	std::shared_ptr<yul::Object> m_parserResult;
+	/// Semantic debug metadata keyed by Solidity AST ID. Retained across reparses so
+	/// that entries not attached to any Yul node (e.g. contract-scope storage
+	/// metadata) are not lost at the Yul text boundary.
+	langutil::SemanticDebugDataTable m_semanticDebugData;
 	langutil::ErrorList m_errors;
 	langutil::ErrorReporter m_errorReporter;
 

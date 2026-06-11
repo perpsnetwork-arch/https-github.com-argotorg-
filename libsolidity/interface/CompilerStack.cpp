@@ -63,6 +63,7 @@
 
 #include <libsolidity/codegen/ir/Common.h>
 #include <libsolidity/codegen/ir/IRGenerator.h>
+#include <libsolidity/codegen/ir/SemanticDebugDataBuilder.h>
 
 #include <libstdlib/stdlib.h>
 
@@ -109,6 +110,145 @@ using namespace std::string_literals;
 using solidity::util::errinfo_comment;
 
 static int g_compilerStackCounts = 0;
+
+static std::optional<Json> ethdebugType(langutil::SemanticDebugType const& _type)
+{
+	if (_type.typeClass != langutil::SemanticDebugType::Class::Elementary)
+		return std::nullopt;
+
+	Json result = Json::object();
+	switch (_type.kind)
+	{
+	case langutil::SemanticDebugType::Kind::Uint:
+		if (!_type.bits)
+			return std::nullopt;
+		result["kind"] = "uint";
+		result["bits"] = *_type.bits;
+		break;
+	case langutil::SemanticDebugType::Kind::Int:
+		if (!_type.bits)
+			return std::nullopt;
+		result["kind"] = "int";
+		result["bits"] = *_type.bits;
+		break;
+	case langutil::SemanticDebugType::Kind::Ufixed:
+		if (!_type.bits || !_type.places)
+			return std::nullopt;
+		result["kind"] = "ufixed";
+		result["bits"] = *_type.bits;
+		result["places"] = *_type.places;
+		break;
+	case langutil::SemanticDebugType::Kind::Fixed:
+		if (!_type.bits || !_type.places)
+			return std::nullopt;
+		result["kind"] = "fixed";
+		result["bits"] = *_type.bits;
+		result["places"] = *_type.places;
+		break;
+	case langutil::SemanticDebugType::Kind::Bool:
+		result["kind"] = "bool";
+		break;
+	case langutil::SemanticDebugType::Kind::Bytes:
+		result["kind"] = "bytes";
+		if (_type.bytes)
+			result["size"] = *_type.bytes;
+		break;
+	case langutil::SemanticDebugType::Kind::String:
+		result["kind"] = "string";
+		break;
+	case langutil::SemanticDebugType::Kind::Address:
+		result["kind"] = "address";
+		if (_type.payable)
+			result["payable"] = *_type.payable;
+		break;
+	case langutil::SemanticDebugType::Kind::Contract:
+		result["kind"] = "contract";
+		break;
+	default:
+		return std::nullopt;
+	}
+
+	return result;
+}
+
+static void collectEthdebugTypes(Json& _types, langutil::SemanticDebugDataTable const& _semanticDebugData)
+{
+	for (auto const& entry: _semanticDebugData.entries())
+	{
+		auto const& debugData = entry.second;
+		if (!debugData)
+			continue;
+
+		for (langutil::SemanticDebugVariable const& variable: debugData->variableDefinitions)
+		{
+			if (!variable.typeID || !variable.ethdebugType || _types.contains(*variable.typeID))
+				continue;
+
+			if (std::optional<Json> type = ethdebugType(*variable.ethdebugType))
+				_types[*variable.typeID] = std::move(*type);
+		}
+	}
+}
+
+static std::optional<Json> ethdebugStoragePointer(langutil::SemanticDebugPointer const& _pointer)
+{
+	if (
+		_pointer.pointerClass != langutil::SemanticDebugPointer::Class::Region ||
+		!_pointer.location ||
+		*_pointer.location != langutil::SemanticDebugPointer::Location::Storage ||
+		!_pointer.slot
+	)
+		return std::nullopt;
+
+	Json result = Json::object();
+	if (_pointer.name)
+		result["name"] = *_pointer.name;
+	result["location"] = "storage";
+	result["slot"] = *_pointer.slot;
+	if (_pointer.offset)
+		result["offset"] = *_pointer.offset;
+	if (_pointer.length)
+		result["length"] = *_pointer.length;
+	return result;
+}
+
+static void collectEthdebugPointers(Json& _pointers, langutil::SemanticDebugDataTable const& _semanticDebugData)
+{
+	for (auto const& entry: _semanticDebugData.entries())
+	{
+		auto const& debugData = entry.second;
+		if (!debugData)
+			continue;
+
+		for (langutil::SemanticDebugVariable const& variable: debugData->variableDefinitions)
+		{
+			if (
+				!variable.location ||
+				variable.location->kind != langutil::SemanticDebugVariableLocation::Kind::Storage ||
+				!variable.location->pointerID ||
+				!variable.ethdebugPointer ||
+				_pointers.contains(*variable.location->pointerID)
+			)
+				continue;
+
+			if (std::optional<Json> pointer = ethdebugStoragePointer(*variable.ethdebugPointer))
+				_pointers[*variable.location->pointerID] = Json{
+					{"expect", Json::array()},
+					{"for", std::move(*pointer)}
+				};
+		}
+	}
+}
+
+static void collectEthdebugResources(
+	Json& _types,
+	Json& _pointers,
+	langutil::SemanticDebugDataTable const& _semanticDebugData
+)
+{
+	collectEthdebugTypes(_types, _semanticDebugData);
+	collectEthdebugPointers(_pointers, _semanticDebugData);
+}
 
 CompilerStack::CompilerStack(ReadCallback::Callback _readFile):
 	m_readFile{std::move(_readFile)},
@@ -304,6 +444,10 @@ void CompilerStack::selectDebugInfo(DebugInfoSelection _debugInfoSelection)
 {
 	solAssert(m_stackState < CompilationSuccessful, "Must select debug info components before compilation.");
 	m_debugInfoSelection = _debugInfoSelection;
+	// Semantic debug metadata is reattached across the Yul text boundary using @ast-id
+	// comments as the join key. Without them the metadata would be silently lost.
+	if (m_debugInfoSelection.ethdebug)
+		m_debugInfoSelection.astID = true;
 }
 
 void CompilerStack::addSMTLib2Response(h256 const& _hash, std::string const& _response)
@@ -844,7 +988,10 @@ void CompilerStack::link()
 	}
 }
 
-YulStack CompilerStack::loadGeneratedIR(std::string const& _ir) const
+YulStack CompilerStack::loadGeneratedIR(
+	std::string const& _ir,
+	SemanticDebugDataTable const* _semanticDebugData
+) const
 {
 	YulStack stack(
 		m_evmVersion,
@@ -865,6 +1012,8 @@ YulStack CompilerStack::loadGeneratedIR(std::string const& _ir) const
 			true   // _withErrorIds
 		) + "\n"
 	);
+	if (_semanticDebugData)
+		stack.attachSemanticDebugData(*_semanticDebugData);
 
 	return stack;
 }
@@ -1215,7 +1364,21 @@ Json CompilerStack::interfaceSymbols(std::string const& _contractName) const
 Json CompilerStack::ethdebug() const
 {
 	solAssert(m_stackState >= AnalysisSuccessful, "Analysis was not successful.");
-	return evmasm::ethdebug::resources(ethdebugSources(), VersionString);
+	Json types = Json::object();
+	Json pointers = Json::object();
+	for (auto const& contractEntry: m_contracts)
+	{
+		Contract const& compiledContract = contractEntry.second;
+		if (!compiledContract.contract)
+			continue;
+
+		if (compiledContract.yulSemanticDebugData)
+			collectEthdebugResources(types, pointers, *compiledContract.yulSemanticDebugData);
+		else
+			collectEthdebugResources(types, pointers, buildSemanticDebugDataTable(*compiledContract.contract));
+	}
+
+	return evmasm::ethdebug::resources(ethdebugSources(), VersionString, std::move(types), std::move(pointers));
 }
 
 Json CompilerStack::ethdebugCompilation() const
@@ -1659,7 +1822,15 @@ void CompilerStack::generateIR(ContractDefinition const& _contract, bool _unopti
 	}
 
 	yulAssert(compiledContract.yulIR);
-	YulStack stack = loadGeneratedIR(*compiledContract.yulIR);
+	if (m_debugInfoSelection.ethdebug)
+		compiledContract.yulSemanticDebugData = buildSemanticDebugDataTable(_contract);
+	else
+		compiledContract.yulSemanticDebugData = std::nullopt;
+
+	YulStack stack = loadGeneratedIR(
+		*compiledContract.yulIR,
+		compiledContract.yulSemanticDebugData ? &*compiledContract.yulSemanticDebugData : nullptr
+	);
 	if (!_unoptimizedOnly)
 	{
 		stack.optimize();
@@ -1681,7 +1852,10 @@ void CompilerStack::generateEVMFromIR(ContractDefinition const& _contract)
 		return;
 
 	// Re-parse the Yul IR in EVM dialect
-	YulStack stack = loadGeneratedIR(*compiledContract.yulIROptimized);
+	YulStack stack = loadGeneratedIR(
+		*compiledContract.yulIROptimized,
+		compiledContract.yulSemanticDebugData ? &*compiledContract.yulSemanticDebugData : nullptr
+	);
 
 	std::string deployedName = IRNames::deployedObject(_contract);
 	solAssert(!deployedName.empty(), "");
