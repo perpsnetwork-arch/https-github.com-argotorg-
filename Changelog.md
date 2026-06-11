@@ -7,6 +7,7 @@ Compiler Features:
 * General: Remove support for the experimental EOF (EVM Object Format) backend.
 
 Bugfixes:
+* Custom Storage Layout: Fix UB when emitting warning for contracts with no variables near the end of storage.
 * NatSpec: Disallow `@return` tag in event documentation.
 
 
