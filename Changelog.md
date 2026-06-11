@@ -7,6 +7,7 @@ Compiler Features:
 * General: Remove support for the experimental EOF (EVM Object Format) backend.
 
 Bugfixes:
+* Constant Evaluator: Fix ICE when evaluating builtin `erc7201` with wrong number of parameters.
 * NatSpec: Disallow `@return` tag in event documentation.
 
 
