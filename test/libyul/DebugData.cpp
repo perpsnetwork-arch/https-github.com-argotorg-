@@ -78,11 +78,12 @@ SemanticDebugDataTable stackVariableTable(int64_t _astID, std::string _name, std
 	};
 	variable.ethdebugPointer = stackPointer(std::move(_slot));
 
+	SemanticDebugData data;
+	data.lexicalScopeID = _astID;
+	data.variableDefinitions.emplace_back(std::move(variable));
+
 	SemanticDebugDataTable table;
-	table.set(_astID, std::make_shared<SemanticDebugData const>(SemanticDebugData{
-		.lexicalScopeID = _astID,
-		.variableDefinitions = {std::move(variable)}
-	}));
+	table.set(_astID, std::make_shared<SemanticDebugData const>(std::move(data)));
 	return table;
 }
 
@@ -145,9 +146,9 @@ BOOST_AUTO_TEST_CASE(semantic_debug_data_survives_reparse_by_ast_id)
 	BOOST_REQUIRE(funDef->debugData->astID);
 	BOOST_REQUIRE_EQUAL(*funDef->debugData->astID, 23);
 
-	auto semanticDebugData = std::make_shared<SemanticDebugData const>(SemanticDebugData{
-		.lexicalScopeID = 17
-	});
+	SemanticDebugData data;
+	data.lexicalScopeID = 17;
+	auto semanticDebugData = std::make_shared<SemanticDebugData const>(std::move(data));
 	funDef->debugData = DebugData::create(
 		funDef->debugData->nativeLocation,
 		funDef->debugData->originLocation,
@@ -202,10 +203,10 @@ BOOST_AUTO_TEST_CASE(reparse_marks_missing_stack_locations_optimized_out)
 	};
 	variable.ethdebugPointer = stackPointer("missing_slot");
 
-	auto semanticDebugData = std::make_shared<SemanticDebugData const>(SemanticDebugData{
-		.lexicalScopeID = 17,
-		.variableDefinitions = {std::move(variable)}
-	});
+	SemanticDebugData data;
+	data.lexicalScopeID = 17;
+	data.variableDefinitions.emplace_back(std::move(variable));
+	auto semanticDebugData = std::make_shared<SemanticDebugData const>(std::move(data));
 	funDef->debugData = DebugData::create(
 		funDef->debugData->nativeLocation,
 		funDef->debugData->originLocation,
