@@ -10,13 +10,13 @@ contract Test {
 // bytecodeFormat: legacy
 // ----
 // constructor(): 7, 0x40, 78, "abcdefghijklmnopqrstuvwxyzabcdef", "ghijklmnopqrstuvwxyzabcdefghijkl", "mnopqrstuvwxyz" ->
-// gas irOptimized: 181629
+// gas irOptimized: 181405
 // gas irOptimized code: 78400
 // gas legacy: 195484
 // gas legacy code: 109400
-// gas legacyOptimized: 181853
+// gas legacyOptimized: 181645
 // gas legacyOptimized code: 71400
-// gas ssaCFGOptimized: 181472
+// gas ssaCFGOptimized: 181240
 // gas ssaCFGOptimized code: 76000
 // m_x() -> 7
 // m_s() -> 0x20, 78, "abcdefghijklmnopqrstuvwxyzabcdef", "ghijklmnopqrstuvwxyzabcdefghijkl", "mnopqrstuvwxyz"

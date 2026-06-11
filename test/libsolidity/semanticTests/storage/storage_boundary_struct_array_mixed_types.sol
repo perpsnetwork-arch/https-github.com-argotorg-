@@ -98,92 +98,92 @@ contract C {
 // ----
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367
 // fillBoundaryArray()
-// gas irOptimized: 912522
+// gas irOptimized: 912622
 // gas legacy: 930728
-// gas legacyOptimized: 916628
-// gas ssaCFGOptimized: 915317
+// gas legacyOptimized: 916668
+// gas ssaCFGOptimized: 915647
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 1, 2, 3, 4, true, 6, 7, 8, 9, true, 11, 12, 13, 14, true, 16, 17, 18, 19, true, 21, 22, 23, 24, true, 26, 27, 28, 29, true, 31, 32, 33, 34, true, 36, 37, 38, 39, true, 41, 42, 43, 44, true, 46, 47, 48, 49, true
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367
 // copyFromBoundary()
 // gas irOptimized: 994579
 // gas legacy: 1023407
-// gas legacyOptimized: 994746
-// gas ssaCFGOptimized: 996228
+// gas legacyOptimized: 994786
+// gas ssaCFGOptimized: 996188
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 1, 2, 3, 4, true, 6, 7, 8, 9, true, 11, 12, 13, 14, true, 16, 17, 18, 19, true, 21, 22, 23, 24, true, 26, 27, 28, 29, true, 31, 32, 33, 34, true, 36, 37, 38, 39, true, 41, 42, 43, 44, true, 46, 47, 48, 49, true
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 1, 2, 3, 4, true, 6, 7, 8, 9, true, 11, 12, 13, 14, true, 16, 17, 18, 19, true, 21, 22, 23, 24, true, 26, 27, 28, 29, true, 31, 32, 33, 34, true, 36, 37, 38, 39, true, 41, 42, 43, 44, true, 46, 47, 48, 49, true
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367
 // fillDestArray()
-// gas irOptimized: 200426
+// gas irOptimized: 200526
 // gas legacy: 218746
-// gas legacyOptimized: 204648
-// gas ssaCFGOptimized: 203221
+// gas legacyOptimized: 204688
+// gas ssaCFGOptimized: 203461
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 1, 2, 3, 4, true, 6, 7, 8, 9, true, 11, 12, 13, 14, true, 16, 17, 18, 19, true, 21, 22, 23, 24, true, 26, 27, 28, 29, true, 31, 32, 33, 34, true, 36, 37, 38, 39, true, 41, 42, 43, 44, true, 46, 47, 48, 49, true
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 51, 52, 53, 54, true, 56, 57, 58, 59, true, 61, 62, 63, 64, true, 66, 67, 68, 69, true, 71, 72, 73, 74, true, 76, 77, 78, 79, true, 81, 82, 83, 84, true, 86, 87, 88, 89, true, 91, 92, 93, 94, true, 96, 97, 98, 99, true
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367
 // copyToBoundary()
 // gas irOptimized: 282623
 // gas legacy: 311362
-// gas legacyOptimized: 282712
-// gas ssaCFGOptimized: 284272
+// gas legacyOptimized: 282752
+// gas ssaCFGOptimized: 284232
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 51, 52, 53, 54, true, 56, 57, 58, 59, true, 61, 62, 63, 64, true, 66, 67, 68, 69, true, 71, 72, 73, 74, true, 76, 77, 78, 79, true, 81, 82, 83, 84, true, 86, 87, 88, 89, true, 91, 92, 93, 94, true, 96, 97, 98, 99, true
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 51, 52, 53, 54, true, 56, 57, 58, 59, true, 61, 62, 63, 64, true, 66, 67, 68, 69, true, 71, 72, 73, 74, true, 76, 77, 78, 79, true, 81, 82, 83, 84, true, 86, 87, 88, 89, true, 91, 92, 93, 94, true, 96, 97, 98, 99, true
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367
 // deleteBoundaryArray()
 // gas irOptimized: 177968
 // gas legacy: 180995
-// gas legacyOptimized: 178182
+// gas legacyOptimized: 178150
 // gas ssaCFGOptimized: 177963
 // canaryValue() -> 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 // boundaryArray() -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-// gas irOptimized: 113169
+// gas irOptimized: 113425
 // gas legacy: 120742
-// gas legacyOptimized: 112518
-// gas ssaCFGOptimized: 113202
+// gas legacyOptimized: 112698
+// gas ssaCFGOptimized: 113458
 // destArray() -> 51, 52, 53, 54, true, 56, 57, 58, 59, true, 61, 62, 63, 64, true, 66, 67, 68, 69, true, 71, 72, 73, 74, true, 76, 77, 78, 79, true, 81, 82, 83, 84, true, 86, 87, 88, 89, true, 91, 92, 93, 94, true, 96, 97, 98, 99, true
-// gas irOptimized: 113078
+// gas irOptimized: 113334
 // gas legacy: 120738
-// gas legacyOptimized: 112505
-// gas ssaCFGOptimized: 113111
+// gas legacyOptimized: 112685
+// gas ssaCFGOptimized: 113367

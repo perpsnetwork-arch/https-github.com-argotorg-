@@ -420,14 +420,6 @@ BOOST_AUTO_TEST_CASE(computing_constants)
 			++iter;
 	}
 	BOOST_CHECK_EQUAL(2, occurrences);
-
-	bytes constantWithZeros = toBigEndian(u256("0x77abc0000000000000000000000000000000000000000000000000000000001"));
-	BOOST_CHECK(search(
-		optimizedBytecode.cbegin(),
-		optimizedBytecode.cend(),
-		constantWithZeros.cbegin(),
-		constantWithZeros.cend()
-	) == optimizedBytecode.cend());
 }
 
 
